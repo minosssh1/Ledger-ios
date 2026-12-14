@@ -13,7 +13,7 @@ OWNER = os.environ.get("GITHUB_REPOSITORY_OWNER", "minosssh1")
 REPO = os.environ.get("GITHUB_REPOSITORY", f"{OWNER}/Ledger-ios").split("/")[-1]
 RAW_BASE = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/ota"
 OTA_EDGE_BASE = "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install"
-SIGNED_BUNDLE_ID = "app.dusk7322.coral744"
+SIGNED_BUNDLE_ID = "com.ledger.personal"
 
 
 def fetch_latest_release_assets(owner: str, repo: str):
@@ -57,8 +57,8 @@ def main():
 
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
-    version = str(plist.get("CFBundleShortVersionString", "2.2.0")).strip()
-    notes = "Ledger v2.2.0: никнеймы и аватарки профиля, автосинхронизация при входе, прямой OTA-стриминг и 120Hz ProMotion"
+    version = str(plist.get("CFBundleShortVersionString", "2.2.1")).strip()
+    notes = "Ledger v2.2.1: отдельный Bundle ID com.ledger.personal без конфликта со Spotify, прямой системный OTA, никнеймы и аватарки, автосинхронизация"
 
     if out_dir.exists():
         shutil.rmtree(out_dir)

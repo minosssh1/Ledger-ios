@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const OWNER = "minosssh1";
 const REPO = "Ledger-ios";
-const BUNDLE_ID = "app.dusk7322.coral744";
+const BUNDLE_ID = "com.ledger.personal";
 const SELF_BASE = "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -95,7 +95,7 @@ async function resolveLatestVersion(): Promise<string> {
     // Fallback below
   }
 
-  return "2.1.1";
+  return "2.2.1";
 }
 
 function buildInstallPlist(version: string): string {

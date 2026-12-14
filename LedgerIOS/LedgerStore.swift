@@ -55,7 +55,7 @@ final class LedgerStore: ObservableObject {
     private static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-ios/releases/latest"
 
     var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.1"
     }
 
     init() {
