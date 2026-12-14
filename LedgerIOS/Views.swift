@@ -6,30 +6,27 @@ struct RootContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
-    @StateObject private var motion = MotionTiltManager()
     @State private var selectedTab: AppTab = .overview
-    @State private var previousTab: AppTab = .overview
     @State private var plansSubTab: PlansSubTab = .subscriptions
     @State private var activeSheet: ActiveSheet?
 
-    private var isForwardTransition: Bool {
-        selectedTab.rawValue >= previousTab.rawValue
+    private var isHeroMotionActive: Bool {
+        scenePhase == .active && selectedTab == .overview && activeSheet == nil
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             CarbonTheme.canvas.ignoresSafeArea()
 
-            // Smooth Telegram-style directional slide between screens
-            ZStack {
-                switch selectedTab {
-                case .overview:
+            // Persistent 3-tab GPU horizontal pager (zero view reconstruction, locked 120Hz)
+            GeometryReader { geo in
+                let pageWidth = max(1, geo.size.width)
+
+                HStack(spacing: 0) {
                     OverviewTabView(
-                        motion: motion,
+                        isMotionActive: isHeroMotionActive,
                         activeSheet: $activeSheet,
-                        onOpenAnalytics: {
-                            switchTab(.analytics)
-                        },
+                        onOpenAnalytics: { switchTab(.analytics) },
                         onOpenGoals: {
                             plansSubTab = .goals
                             switchTab(.plans)
@@ -39,35 +36,26 @@ struct RootContentView: View {
                             switchTab(.plans)
                         }
                     )
-                    .transition(.asymmetric(
-                        insertion: .move(edge: isForwardTransition ? .trailing : .leading).combined(with: .opacity),
-                        removal: .move(edge: isForwardTransition ? .leading : .trailing).combined(with: .opacity)
-                    ))
+                    .frame(width: pageWidth, height: geo.size.height)
 
-                case .analytics:
                     AnalyticsTabView(
                         activeSheet: $activeSheet,
                         onBack: { switchTab(.overview) }
                     )
-                    .transition(.asymmetric(
-                        insertion: .move(edge: isForwardTransition ? .trailing : .leading).combined(with: .opacity),
-                        removal: .move(edge: isForwardTransition ? .leading : .trailing).combined(with: .opacity)
-                    ))
+                    .frame(width: pageWidth, height: geo.size.height)
 
-                case .plans:
                     PlansTabView(
                         subTab: $plansSubTab,
                         activeSheet: $activeSheet,
                         onBack: { switchTab(.overview) }
                     )
-                    .transition(.asymmetric(
-                        insertion: .move(edge: isForwardTransition ? .trailing : .leading).combined(with: .opacity),
-                        removal: .move(edge: isForwardTransition ? .leading : .trailing).combined(with: .opacity)
-                    ))
+                    .frame(width: pageWidth, height: geo.size.height)
                 }
+                .offset(x: -CGFloat(selectedTab.rawValue) * pageWidth)
+                .animation(.interactiveSpring(response: 0.32, dampingFraction: 0.84, blendDuration: 0.12), value: selectedTab)
             }
-            .animation(.spring(response: 0.36, dampingFraction: 0.86), value: selectedTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
 
             // Update Banner + Toast + Floating Telegram Liquid Dock
             VStack(spacing: 10) {
@@ -158,26 +146,12 @@ struct RootContentView: View {
                     .presentationDetents([.medium])
             }
         }
-        .onAppear { syncMotionState() }
-        .onChange(of: scenePhase) { _ in syncMotionState() }
-        .onChange(of: selectedTab) { _ in syncMotionState() }
-        .onChange(of: activeSheet?.id) { _ in syncMotionState() }
     }
 
     private func switchTab(_ newTab: AppTab) {
         guard newTab != selectedTab else { return }
-        previousTab = selectedTab
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.84, blendDuration: 0.12)) {
             selectedTab = newTab
-        }
-    }
-
-    private func syncMotionState() {
-        let shouldRun = (scenePhase == .active) && (selectedTab == .overview) && (activeSheet == nil)
-        if shouldRun {
-            motion.start()
-        } else {
-            motion.stop()
         }
     }
 }
@@ -186,7 +160,7 @@ struct RootContentView: View {
 
 struct OverviewTabView: View {
     @EnvironmentObject private var store: LedgerStore
-    @ObservedObject var motion: MotionTiltManager
+    let isMotionActive: Bool
     @Binding var activeSheet: ActiveSheet?
 
     let onOpenAnalytics: () -> Void
@@ -240,18 +214,18 @@ struct OverviewTabView: View {
                 }
                 .padding(.top, 6)
 
-                // Accelerometer Reactive Card
+                // Accelerometer Reactive Card (120Hz isolated)
                 CarbonMotionHeroCard(
                     balance: store.currentBalance,
                     income: store.totalIncome,
                     expense: store.totalExpense,
                     hideBalance: store.hideBalance,
-                    motion: motion,
+                    isMotionActive: isMotionActive,
                     onTapSetBalance: { activeSheet = .setBalance },
                     onTogglePrivacy: { store.togglePrivacy() }
                 )
 
-                // 4 Quick Actions (Expense, Income, Subscriptions Picker, Primary Add)
+                // 4 Quick Actions
                 HStack(spacing: 9) {
                     quickActionButton(icon: "arrow.up.right", title: "Расход", isPrimary: false) {
                         activeSheet = .addTransaction(.expense)
@@ -424,7 +398,7 @@ struct OverviewTabView: View {
 
                 // Footer
                 HStack(spacing: 6) {
-                    Text("LEDGER · v\(store.appVersion) Swift")
+                    Text("LEDGER · v\(store.appVersion) ProMotion 120Hz")
                     Text("·")
                     Button("Проверить обновления") {
                         store.checkForUpdates(manual: true)
@@ -474,7 +448,7 @@ struct OverviewTabView: View {
                             .strokeBorder(isPrimary ? .clear : CarbonTheme.border, lineWidth: 1)
                     )
             )
-            .shadow(color: isPrimary ? .white.opacity(0.14) : .clear, radius: 12, y: 6)
+            .shadow(color: isPrimary ? .white.opacity(0.12) : .clear, radius: 10, y: 5)
         }
         .buttonStyle(ScalePressButtonStyle())
     }
@@ -573,7 +547,7 @@ struct AnalyticsTabView: View {
 
                             Button {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.72)) {
+                                withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.74)) {
                                     selectedDayIdx = bar.id
                                 }
                             } label: {
@@ -597,7 +571,7 @@ struct AnalyticsTabView: View {
                                                     : LinearGradient(colors: [Color(hex: 0x2B2E36), Color(hex: 0x1C1E24).opacity(0.25)], startPoint: .top, endPoint: .bottom)
                                                 )
                                                 .frame(height: barHeight)
-                                                .shadow(color: isActive ? .white.opacity(0.18) : .clear, radius: 10)
+                                                .shadow(color: isActive ? .white.opacity(0.16) : .clear, radius: 8)
                                         }
                                     }
                                     Text(bar.shortLabel)
@@ -771,7 +745,6 @@ struct PlansTabView: View {
 
                 if subTab == .subscriptions {
                     VStack(alignment: .leading, spacing: 14) {
-                        // Summary Card
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Ежемесячная нагрузка")
                                 .font(.system(size: 12))

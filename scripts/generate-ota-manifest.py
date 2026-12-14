@@ -49,7 +49,7 @@ def main():
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
     version = str(plist.get("CFBundleShortVersionString", "2.0.0")).strip()
-    notes = "Нативное SwiftUI-приложение Carbon Mono: карта с акселерометром, ввод текущего баланса, каталог подписок и Telegram Liquid Glass док"
+    notes = "Ledger v2.0.1: 120Hz ProMotion, деликатный 3D-наклон карты с акселерометром, Metal-оптимизация и плавный Telegram-док"
 
     if out_dir.exists():
         shutil.rmtree(out_dir)

@@ -23,27 +23,71 @@ extension Color {
     }
 }
 
-// MARK: - Accelerometer Color-Shifting Hero Balance Card
+// MARK: - Metal-Composited Accelerometer Hero Card (120Hz Isolated)
+
+private struct CarbonMetallicBackground: View {
+    let tx: Double
+    let ty: Double
+
+    var body: some View {
+        let tiltEnergy = min(1.0, hypot(tx, ty))
+        let highlightWhite = Color(white: 0.23 + tiltEnergy * 0.11)
+        let midGraphite = Color(white: 0.08 + abs(tx) * 0.03)
+        let deepObsidian = Color(white: 0.045 + abs(ty) * 0.025)
+
+        ZStack {
+            LinearGradient(
+                colors: [highlightWhite, deepObsidian, midGraphite],
+                startPoint: UnitPoint(x: 0.16 - tx * 0.16, y: 0.06 - ty * 0.16),
+                endPoint: UnitPoint(x: 0.84 + tx * 0.16, y: 0.94 + ty * 0.16)
+            )
+
+            RadialGradient(
+                colors: [
+                    Color.white.opacity(0.22 + tiltEnergy * 0.10),
+                    Color(white: 0.72).opacity(0.08),
+                    .clear
+                ],
+                center: UnitPoint(
+                    x: min(0.92, max(0.08, 0.54 + tx * 0.24)),
+                    y: min(0.92, max(0.08, 0.30 + ty * 0.22))
+                ),
+                startRadius: 8,
+                endRadius: 210
+            )
+
+            RadialGradient(
+                colors: [
+                    Color(white: 0.80).opacity(0.11 + abs(ty) * 0.06),
+                    .clear
+                ],
+                center: UnitPoint(
+                    x: min(0.92, max(0.08, 0.22 - tx * 0.18)),
+                    y: min(0.92, max(0.08, 0.88 - ty * 0.16))
+                ),
+                startRadius: 5,
+                endRadius: 150
+            )
+        }
+        .drawingGroup(opaque: true)
+    }
+}
 
 struct CarbonMotionHeroCard: View {
     let balance: Double
     let income: Double
     let expense: Double
     let hideBalance: Bool
-    @ObservedObject var motion: MotionTiltManager
+    let isMotionActive: Bool
     let onTapSetBalance: () -> Void
     let onTogglePrivacy: () -> Void
+
+    @StateObject private var motion = MotionTiltManager()
 
     var body: some View {
         let tx = motion.tiltX
         let ty = motion.tiltY
         let tiltEnergy = min(1.0, hypot(tx, ty))
-
-        // Shift monochrome metallic tones dynamically as the phone tilts
-        let highlightWhite = Color(white: 0.25 + tiltEnergy * 0.14)
-        let midGraphite = Color(white: 0.08 + abs(tx) * 0.04)
-        let deepObsidian = Color(white: 0.045 + abs(ty) * 0.03)
-        let rimAngle = Angle.degrees(tx * 55.0 + ty * 35.0)
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -66,7 +110,7 @@ struct CarbonMotionHeroCard: View {
                     .padding(.vertical, 7)
                     .background(
                         Capsule()
-                            .fill(Color.white.opacity(0.11 + tiltEnergy * 0.06))
+                            .fill(Color.white.opacity(0.11 + tiltEnergy * 0.05))
                     )
                 }
                 .buttonStyle(.plain)
@@ -75,13 +119,13 @@ struct CarbonMotionHeroCard: View {
 
                 HStack(spacing: -9) {
                     Circle()
-                        .fill(Color.white.opacity(0.24 + tiltEnergy * 0.08))
+                        .fill(Color.white.opacity(0.24 + tiltEnergy * 0.06))
                         .frame(width: 22, height: 22)
                     Circle()
-                        .fill(Color.white.opacity(0.14 + tiltEnergy * 0.06))
+                        .fill(Color.white.opacity(0.14 + tiltEnergy * 0.04))
                         .frame(width: 22, height: 22)
                 }
-                .offset(x: tx * 4.0, y: ty * 3.0)
+                .offset(x: tx * 1.8, y: ty * 1.4)
             }
 
             HStack(alignment: .bottom, spacing: 12) {
@@ -147,67 +191,28 @@ struct CarbonMotionHeroCard: View {
             .padding(.top, 13)
         }
         .padding(20)
-        .background {
-            ZStack {
-                LinearGradient(
-                    colors: [highlightWhite, deepObsidian, midGraphite],
-                    startPoint: UnitPoint(x: 0.15 - tx * 0.25, y: 0.05 - ty * 0.25),
-                    endPoint: UnitPoint(x: 0.85 + tx * 0.25, y: 0.95 + ty * 0.25)
-                )
-
-                // Moving metallic specular spotlight driven by accelerometer
-                RadialGradient(
-                    colors: [
-                        Color.white.opacity(0.26 + tiltEnergy * 0.12),
-                        Color(white: 0.72).opacity(0.10),
-                        .clear
-                    ],
-                    center: UnitPoint(
-                        x: min(0.95, max(0.05, 0.55 + tx * 0.42)),
-                        y: min(0.95, max(0.05, 0.28 + ty * 0.42))
-                    ),
-                    startRadius: 8,
-                    endRadius: 210
-                )
-
-                // Secondary subtle pearl reflection on opposite corner
-                RadialGradient(
-                    colors: [
-                        Color(white: 0.80).opacity(0.14 + abs(ty) * 0.08),
-                        .clear
-                    ],
-                    center: UnitPoint(
-                        x: min(0.95, max(0.05, 0.20 - tx * 0.30)),
-                        y: min(0.95, max(0.05, 0.90 - ty * 0.30))
-                    ),
-                    startRadius: 5,
-                    endRadius: 150
-                )
-            }
-        }
+        .background(CarbonMetallicBackground(tx: tx, ty: ty))
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(
-                    AngularGradient(
+                    LinearGradient(
                         colors: [
-                            .white.opacity(0.38),
-                            .white.opacity(0.07),
-                            .white.opacity(0.24),
-                            .white.opacity(0.06),
-                            .white.opacity(0.38)
+                            .white.opacity(0.30),
+                            .white.opacity(0.08),
+                            .white.opacity(0.18)
                         ],
-                        center: .center,
-                        angle: rimAngle
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     ),
                     lineWidth: 1
                 )
         )
-        .shadow(color: .black.opacity(0.65), radius: 22, x: -tx * 6, y: 14 - ty * 5)
-        .rotation3DEffect(.degrees(tx * 7.5), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
-        .rotation3DEffect(.degrees(-ty * 6.5), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
+        .shadow(color: .black.opacity(0.55), radius: 14, x: 0, y: 10)
+        .rotation3DEffect(.degrees(tx * 2.6), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
+        .rotation3DEffect(.degrees(-ty * 2.2), axis: (x: 1, y: 0, z: 0), perspective: 0.35)
         .gesture(
-            DragGesture(minimumDistance: 6)
+            DragGesture(minimumDistance: 8)
                 .onChanged { value in
                     motion.applyManualDrag(dx: value.translation.width, dy: value.translation.height)
                 }
@@ -215,10 +220,19 @@ struct CarbonMotionHeroCard: View {
                     motion.resetManualDrag()
                 }
         )
+        .onAppear {
+            if isMotionActive { motion.start() }
+        }
+        .onDisappear {
+            motion.stop()
+        }
+        .onChange(of: isMotionActive) { active in
+            if active { motion.start() } else { motion.stop() }
+        }
     }
 }
 
-// MARK: - Telegram-Style Interactive Bottom Dock (Flat & Borderless, Liquid Glass ONLY while moving)
+// MARK: - Telegram-Style Interactive Bottom Dock (Flat & Borderless, Plump Liquid Glass ONLY while moving)
 
 struct TelegramLiquidDock: View {
     @Binding var selectedTab: AppTab
@@ -245,54 +259,54 @@ struct TelegramLiquidDock: View {
                 let bubbleX = isDragging ? dragBubbleX : restX
 
                 ZStack(alignment: .leading) {
-                    // Sliding Active Bubble: matte at rest, Liquid Glass ONLY while moving
+                    // Sliding Active Bubble: permanently mounted layers (zero-hitch 120Hz fade, plump non-squished lens)
                     ZStack {
-                        if showLiquidGlass {
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .overlay(
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [
-                                                    Color.white.opacity(0.38),
-                                                    Color(white: 0.85).opacity(0.14),
-                                                    Color.white.opacity(0.24)
-                                                ],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
+                        Capsule()
+                            .fill(CarbonTheme.dockBubbleRest)
+                            .opacity(showLiquidGlass ? 0.15 : 1.0)
+
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                Color.white.opacity(0.36),
+                                                Color(white: 0.88).opacity(0.14),
+                                                Color.white.opacity(0.24)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
                                         )
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                colors: [
-                                                    Color.white.opacity(0.85),
-                                                    Color.white.opacity(0.22),
-                                                    Color.white.opacity(0.45)
-                                                ],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            ),
-                                            lineWidth: 1.2
-                                        )
-                                )
-                                .shadow(color: Color.white.opacity(0.18), radius: 12, x: 0, y: 2)
-                        } else {
-                            Capsule()
-                                .fill(CarbonTheme.dockBubbleRest)
-                        }
+                                    )
+                            )
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(
+                                        LinearGradient(
+                                            colors: [
+                                                Color.white.opacity(0.85),
+                                                Color.white.opacity(0.24),
+                                                Color.white.opacity(0.45)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1.1
+                                    )
+                            )
+                            .shadow(color: Color.white.opacity(0.16), radius: 10, x: 0, y: 1)
+                            .opacity(showLiquidGlass ? 1.0 : 0.0)
                     }
                     .frame(width: slotW, height: geo.size.height - pad * 2)
                     .scaleEffect(
-                        x: showLiquidGlass ? 1.11 : 1.0,
-                        y: showLiquidGlass ? 0.91 : 1.0
+                        x: showLiquidGlass ? 1.03 : 1.0,
+                        y: showLiquidGlass ? 1.06 : 1.0
                     )
                     .offset(x: bubbleX)
-                    .animation(.spring(response: 0.36, dampingFraction: 0.72), value: selectedTab)
-                    .animation(.easeOut(duration: 0.16), value: showLiquidGlass)
+                    .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.78, blendDuration: 0.12), value: selectedTab)
+                    .animation(.easeOut(duration: 0.14), value: showLiquidGlass)
 
                     // Tab Buttons
                     HStack(spacing: 0) {
@@ -301,15 +315,14 @@ struct TelegramLiquidDock: View {
                             VStack(spacing: 2.5) {
                                 Image(systemName: tab.symbolName)
                                     .font(.system(size: 16, weight: isActive ? .semibold : .regular))
-                                    .scaleEffect(isActive ? 1.12 : 1.0)
-                                    .offset(y: isActive ? -0.5 : 0)
+                                    .scaleEffect(isActive ? 1.08 : 1.0)
                                 Text(tab.title)
                                     .font(.system(size: 10, weight: isActive ? .semibold : .medium))
                             }
                             .foregroundColor(isActive ? .white : Color(hex: 0x828691))
                             .frame(width: slotW, height: geo.size.height)
                             .contentShape(Rectangle())
-                            .animation(.spring(response: 0.32, dampingFraction: 0.68), value: selectedTab)
+                            .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.76), value: selectedTab)
                         }
                     }
                     .padding(.horizontal, pad)
@@ -325,7 +338,6 @@ struct TelegramLiquidDock: View {
                             let rawX = value.location.x - slotW / 2
                             let minX = pad
                             let maxX = pad + CGFloat(tabs.count - 1) * slotW
-                            // Soft rubber-band clamping at edges
                             if rawX < minX {
                                 dragBubbleX = minX - (minX - rawX) * 0.18
                             } else if rawX > maxX {
@@ -339,20 +351,17 @@ struct TelegramLiquidDock: View {
                                 lastHapticTabIndex = hoveredIndex
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 if let hoveredTab = AppTab(rawValue: hoveredIndex) {
-                                    withAnimation(.spring(response: 0.34, dampingFraction: 0.74)) {
-                                        selectedTab = hoveredTab
-                                    }
+                                    selectedTab = hoveredTab
                                 }
                             }
                         }
                         .onEnded { value in
                             let tappedIndex = max(0, min(tabs.count - 1, Int((value.location.x - pad) / slotW)))
                             let targetTab = AppTab(rawValue: tappedIndex) ?? selectedTab
-                            let changed = targetTab != selectedTab
-                            if changed {
+                            if targetTab != selectedTab {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             }
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
+                            withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.78, blendDuration: 0.12)) {
                                 selectedTab = targetTab
                                 isDragging = false
                             }
@@ -363,7 +372,7 @@ struct TelegramLiquidDock: View {
             .frame(height: 62)
             // Flat solid #131418 — NO gradient, NO border
             .background(Capsule().fill(CarbonTheme.dockBase))
-            .shadow(color: .black.opacity(0.75), radius: 18, x: 0, y: 10)
+            .shadow(color: .black.opacity(0.70), radius: 14, x: 0, y: 8)
 
             // Separate flat circular "+" FAB — NO gradient, NO border
             Button {
@@ -375,7 +384,7 @@ struct TelegramLiquidDock: View {
                     .foregroundColor(.white)
                     .frame(width: 62, height: 62)
                     .background(Circle().fill(CarbonTheme.dockBase))
-                    .shadow(color: .black.opacity(0.75), radius: 18, x: 0, y: 10)
+                    .shadow(color: .black.opacity(0.70), radius: 14, x: 0, y: 8)
             }
             .buttonStyle(ScalePressButtonStyle())
         }
@@ -391,16 +400,16 @@ struct TelegramLiquidDock: View {
         moveResetTask?.cancel()
         isAnimatingMove = true
         moveResetTask = Task {
-            try? await Task.sleep(nanoseconds: 390_000_000)
+            try? await Task.sleep(nanoseconds: 340_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.16)) {
+            withAnimation(.easeOut(duration: 0.14)) {
                 isAnimatingMove = false
             }
         }
     }
 }
 
-// MARK: - Segmented Control with Motion-Only Glass Thumb
+// MARK: - Segmented Control with Smooth Non-Squished Glass Thumb
 
 struct MotionGlassSegmentedControl<Option: Hashable>: View {
     let options: [(title: String, value: Option)]
@@ -418,28 +427,30 @@ struct MotionGlassSegmentedControl<Option: Hashable>: View {
 
             ZStack(alignment: .leading) {
                 ZStack {
-                    if isMoving {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(
-                                Capsule().fill(
-                                    LinearGradient(
-                                        colors: [.white.opacity(0.92), Color(white: 0.85).opacity(0.68)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
+                    Capsule()
+                        .fill(CarbonTheme.primaryWhite)
+                        .opacity(isMoving ? 0.25 : 1.0)
+
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.92), Color(white: 0.85).opacity(0.68)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
                             )
-                            .overlay(Capsule().strokeBorder(.white, lineWidth: 1))
-                            .shadow(color: .white.opacity(0.24), radius: 10)
-                    } else {
-                        Capsule().fill(CarbonTheme.primaryWhite)
-                    }
+                        )
+                        .overlay(Capsule().strokeBorder(.white, lineWidth: 1))
+                        .shadow(color: .white.opacity(0.22), radius: 8)
+                        .opacity(isMoving ? 1.0 : 0.0)
                 }
                 .frame(width: slotW, height: geo.size.height - pad * 2)
-                .scaleEffect(x: isMoving ? 1.07 : 1.0, y: isMoving ? 0.93 : 1.0)
+                .scaleEffect(x: isMoving ? 1.02 : 1.0, y: isMoving ? 1.03 : 1.0)
                 .offset(x: pad + CGFloat(selectedIndex) * slotW)
-                .animation(.spring(response: 0.35, dampingFraction: 0.74), value: selectedIndex)
+                .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.78), value: selectedIndex)
+                .animation(.easeOut(duration: 0.14), value: isMoving)
 
                 HStack(spacing: 0) {
                     ForEach(Array(options.enumerated()), id: \.offset) { _, option in
@@ -447,7 +458,7 @@ struct MotionGlassSegmentedControl<Option: Hashable>: View {
                         Button {
                             guard option.value != selection else { return }
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.74)) {
+                            withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.78)) {
                                 selection = option.value
                             }
                             triggerMove()
@@ -475,9 +486,9 @@ struct MotionGlassSegmentedControl<Option: Hashable>: View {
         resetTask?.cancel()
         isMoving = true
         resetTask = Task {
-            try? await Task.sleep(nanoseconds: 360_000_000)
+            try? await Task.sleep(nanoseconds: 320_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.15)) {
+            withAnimation(.easeOut(duration: 0.14)) {
                 isMoving = false
             }
         }
@@ -490,7 +501,7 @@ struct ScalePressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: configuration.isPressed)
+            .animation(.interactiveSpring(response: 0.20, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 

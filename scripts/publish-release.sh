@@ -6,7 +6,7 @@ cd "$ROOT"
 
 DEFAULT_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/LedgerIOS/Info.plist")"
 TAG="${1:-v$DEFAULT_VER}"
-NOTES="Нативное SwiftUI-приложение Carbon Mono: карта с акселерометром, ввод текущего баланса, каталог подписок и Telegram Liquid Glass док"
+NOTES="Ledger v2.0.1: 120Hz ProMotion, деликатный 3D-наклон карты с акселерометром, Metal-оптимизация и плавный Telegram-док"
 
 chmod +x scripts/build-unsigned-ipa.sh
 ./scripts/build-unsigned-ipa.sh
