@@ -10,13 +10,14 @@ struct LedgerApp: App {
             RootContentView()
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
-                .onAppear {
-                    store.checkForUpdates(manual: false)
+                .task {
+                    store.handleAppDidBecomeActive()
                 }
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active {
-                        store.checkForUpdates(manual: false)
-                        Task { await store.syncWithCloud(manual: false, mergeOnConflict: false) }
+                        store.handleAppDidBecomeActive()
+                    } else if newPhase == .background {
+                        store.handleAppDidEnterBackground()
                     }
                 }
         }

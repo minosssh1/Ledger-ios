@@ -57,8 +57,8 @@ def main():
 
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
-    version = str(plist.get("CFBundleShortVersionString", "2.1.1")).strip()
-    notes = "Ledger v2.1.1: исправлен системный OTA (прямой XML-манифест и IPA-стриминг), привязка аккаунта Supabase и 120Hz ProMotion"
+    version = str(plist.get("CFBundleShortVersionString", "2.2.0")).strip()
+    notes = "Ledger v2.2.0: никнеймы и аватарки профиля, автосинхронизация при входе, прямой OTA-стриминг и 120Hz ProMotion"
 
     if out_dir.exists():
         shutil.rmtree(out_dir)

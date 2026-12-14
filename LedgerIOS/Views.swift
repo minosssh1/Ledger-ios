@@ -177,29 +177,19 @@ struct OverviewTabView: View {
                         activeSheet = .account
                     } label: {
                         HStack(spacing: 11) {
-                            ZStack(alignment: .bottomTrailing) {
-                                Text(store.session?.user.avatarInitial ?? "Я")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 38, height: 38)
-                                    .background(
-                                        Circle()
-                                            .fill(LinearGradient(colors: [Color(hex: 0x32353D), Color(hex: 0x16171B)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                                    )
-                                if store.session != nil {
-                                    Circle()
-                                        .fill(Color.white)
-                                        .frame(width: 10, height: 10)
-                                        .overlay(Circle().strokeBorder(CarbonTheme.canvas, lineWidth: 1.5))
-                                }
-                            }
+                            UserAvatarView(
+                                image: store.avatarImage,
+                                symbol: store.avatarSymbol,
+                                fallbackURL: store.fallbackAvatarURL,
+                                initial: store.displayInitial,
+                                size: 38,
+                                showSyncDot: store.session != nil,
+                                isSyncing: store.syncState == .syncing
+                            )
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(store.session == nil ? "Локальный режим" : "Синхронизировано")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(CarbonTheme.muted)
-                                Text(store.session?.user.bestLabel ?? "Привязать аккаунт")
+                                headerSyncSubtitle
+                                Text(store.displayName)
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(.white)
                                     .lineLimit(1)
@@ -472,6 +462,40 @@ struct OverviewTabView: View {
             .shadow(color: isPrimary ? .white.opacity(0.12) : .clear, radius: 10, y: 5)
         }
         .buttonStyle(ScalePressButtonStyle())
+    }
+
+    @ViewBuilder
+    private var headerSyncSubtitle: some View {
+        if store.session == nil {
+            Text("Локальный режим")
+                .font(.system(size: 11))
+                .foregroundColor(CarbonTheme.muted)
+        } else {
+            switch store.syncState {
+            case .syncing:
+                HStack(spacing: 5) {
+                    ProgressView()
+                        .scaleEffect(0.55)
+                        .frame(width: 10, height: 10)
+                        .tint(.white)
+                    Text("Синхронизация...")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white)
+                }
+            case .synced:
+                Text("Синхронизировано")
+                    .font(.system(size: 11))
+                    .foregroundColor(CarbonTheme.muted)
+            case .error:
+                Text("Ошибка синхронизации")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: 0xE5A3A3))
+            case .localOnly:
+                Text("Ожидание синхронизации")
+                    .font(.system(size: 11))
+                    .foregroundColor(CarbonTheme.muted)
+            }
+        }
     }
 }
 

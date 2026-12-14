@@ -10,6 +10,16 @@ final class LedgerStore: ObservableObject {
     @Published private(set) var baseBalance: Double = 0
     @Published var hideBalance: Bool = false
 
+    @Published private(set) var nickname: String = ""
+    @Published private(set) var avatarBase64: String?
+    @Published private(set) var avatarSymbol: String?
+    @Published private(set) var avatarImage: UIImage?
+    @Published var autoSyncOnLaunch: Bool {
+        didSet {
+            UserDefaults.standard.set(autoSyncOnLaunch, forKey: Self.autoSyncDefaultsKey)
+        }
+    }
+
     @Published var session: SupabaseSession?
     @Published var syncState: SyncState = .localOnly
     @Published var authBusy: Bool = false
@@ -28,18 +38,35 @@ final class LedgerStore: ObservableObject {
     private var toastTask: Task<Void, Never>?
     private var cloudDebounceTask: Task<Void, Never>?
     private var lastUpdateCheck: Date?
+    private var lastAutoSyncAt: Date?
+    private var hasCompletedInitialSync = false
     private var isSyncingCloud = false
+    private var hasPendingCloudUpload: Bool {
+        didSet {
+            UserDefaults.standard.set(hasPendingCloudUpload, forKey: Self.pendingUploadDefaultsKey)
+        }
+    }
 
+    private static let autoSyncDefaultsKey = "com.ledger.personal.autoSyncOnLaunch"
+    private static let pendingUploadDefaultsKey = "com.ledger.personal.pendingCloudUpload"
     private static let manifestURL = URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/manifest.json")!
     private static let appsFeedURL = URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/apps.json")!
     private static let defaultInstallPlistURL = "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install/install.plist"
     private static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-ios/releases/latest"
 
     var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.0"
     }
 
     init() {
+        if UserDefaults.standard.object(forKey: Self.autoSyncDefaultsKey) == nil {
+            self.autoSyncOnLaunch = true
+            UserDefaults.standard.set(true, forKey: Self.autoSyncDefaultsKey)
+        } else {
+            self.autoSyncOnLaunch = UserDefaults.standard.bool(forKey: Self.autoSyncDefaultsKey)
+        }
+        self.hasPendingCloudUpload = UserDefaults.standard.bool(forKey: Self.pendingUploadDefaultsKey)
+
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let dir = appSupport.appendingPathComponent("LedgerData", isDirectory: true)
@@ -49,12 +76,6 @@ final class LedgerStore: ObservableObject {
 
         load()
         self.session = authService.loadSavedSession()
-        if self.session != nil {
-            self.syncState = .syncing
-            Task { [weak self] in
-                await self?.syncWithCloud(manual: false, mergeOnConflict: true)
-            }
-        }
     }
 
     // MARK: - Computed Metrics
@@ -89,8 +110,38 @@ final class LedgerStore: ObservableObject {
         transactions.sorted { $0.date > $1.date }
     }
 
+    var displayName: String {
+        let cleanNick = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanNick.isEmpty { return cleanNick }
+        if let label = session?.user.bestLabel, !label.isEmpty { return label }
+        return "Привязать аккаунт"
+    }
+
+    var displayInitial: String {
+        let cleanNick = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let ch = cleanNick.first {
+            return String(ch).uppercased()
+        }
+        return session?.user.avatarInitial ?? "Я"
+    }
+
+    var fallbackAvatarURL: URL? {
+        guard avatarImage == nil, avatarSymbol == nil,
+              let urlStr = session?.user.avatarURL, !urlStr.isEmpty else {
+            return nil
+        }
+        return URL(string: urlStr)
+    }
+
     private var hasAnyLocalData: Bool {
-        !transactions.isEmpty || !subscriptions.isEmpty || !goals.isEmpty || abs(baseBalance) > 0.001
+        let hasNick = !nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !transactions.isEmpty
+            || !subscriptions.isEmpty
+            || !goals.isEmpty
+            || abs(baseBalance) > 0.001
+            || hasNick
+            || avatarBase64 != nil
+            || avatarSymbol != nil
     }
 
     func weeklyBars(for mode: TxType) -> [DayBarData] {
@@ -142,6 +193,9 @@ final class LedgerStore: ObservableObject {
             goals: goals,
             baseBalance: baseBalance,
             hideBalance: hideBalance,
+            nickname: nickname,
+            avatarBase64: avatarBase64,
+            avatarSymbol: avatarSymbol,
             updatedAt: localUpdatedAt
         )
     }
@@ -166,12 +220,19 @@ final class LedgerStore: ObservableObject {
         goals = snapshot.goals
         baseBalance = snapshot.baseBalance
         hideBalance = snapshot.hideBalance
+        nickname = snapshot.nickname
+        avatarBase64 = snapshot.avatarBase64
+        avatarSymbol = snapshot.avatarSymbol
+        avatarImage = Self.decodeImage(fromBase64: snapshot.avatarBase64)
         localUpdatedAt = snapshot.updatedAt
     }
 
     private func saveLocal(markDirty: Bool, triggerCloudSync: Bool) {
         if markDirty {
             localUpdatedAt = Date()
+            if session != nil {
+                hasPendingCloudUpload = true
+            }
         }
         let snapshot = currentSnapshot()
         guard let encoded = try? JSONEncoder().encode(snapshot) else { return }
@@ -263,6 +324,9 @@ final class LedgerStore: ObservableObject {
 
     func signOut() async {
         cloudDebounceTask?.cancel()
+        cloudDebounceTask = nil
+        hasPendingCloudUpload = false
+        hasCompletedInitialSync = false
         let current = session
         session = nil
         syncState = .localOnly
@@ -271,6 +335,46 @@ final class LedgerStore: ObservableObject {
         await authService.signOut(session: current)
         haptic(.light)
         showToast("Вышел из аккаунта (данные остались на устройстве)")
+    }
+
+    func handleAppDidBecomeActive() {
+        checkForUpdates(manual: false)
+        guard session != nil, autoSyncOnLaunch else { return }
+        if let last = lastAutoSyncAt, Date().timeIntervalSince(last) < 3.0 {
+            return
+        }
+        lastAutoSyncAt = Date()
+        let shouldMerge = !hasCompletedInitialSync || hasPendingCloudUpload
+        Task { [weak self] in
+            guard let self else { return }
+            await self.syncWithCloud(manual: false, mergeOnConflict: shouldMerge)
+            self.hasCompletedInitialSync = true
+        }
+    }
+
+    func handleAppDidEnterBackground() {
+        guard session != nil, (cloudDebounceTask != nil || hasPendingCloudUpload) else { return }
+        cloudDebounceTask?.cancel()
+        cloudDebounceTask = nil
+
+        var bgTask: UIBackgroundTaskIdentifier = .invalid
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "LedgerCloudSync") {
+            if bgTask != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTask)
+                bgTask = .invalid
+            }
+        }
+
+        Task { [weak self] in
+            defer {
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
+            }
+            guard let self else { return }
+            await self.uploadCurrentSnapshot()
+        }
     }
 
     private func scheduleCloudUpload() {
@@ -292,6 +396,7 @@ final class LedgerStore: ObservableObject {
             }
             let now = localUpdatedAt > Date(timeIntervalSince1970: 0) ? localUpdatedAt : Date()
             try await authService.upsertSnapshot(currentSnapshot(), updatedAt: now, session: valid)
+            hasPendingCloudUpload = false
             syncState = .synced(Date())
         } catch {
             syncState = .error(error.localizedDescription)
@@ -307,6 +412,7 @@ final class LedgerStore: ObservableObject {
         isSyncingCloud = true
         defer { isSyncingCloud = false }
 
+        let effectiveMerge = mergeOnConflict || hasPendingCloudUpload
         syncState = .syncing
         do {
             let valid = try await authService.validSession(for: currentSession)
@@ -326,8 +432,8 @@ final class LedgerStore: ObservableObject {
                     restored.updatedAt = remoteDate
                     applySnapshot(restored)
                     saveLocal(markDirty: false, triggerCloudSync: false)
-                } else if mergeOnConflict {
-                    // First link on a device that already has local data -> safe union merge so nothing is lost
+                } else if effectiveMerge {
+                    // First link / app launch / offline pending edits -> safe union merge so nothing is lost
                     let merged = Self.mergeSnapshots(local: currentSnapshot(), remote: remoteSnap, localDate: localUpdatedAt, remoteDate: remoteDate)
                     applySnapshot(merged)
                     saveLocal(markDirty: false, triggerCloudSync: false)
@@ -349,6 +455,8 @@ final class LedgerStore: ObservableObject {
                 saveLocal(markDirty: false, triggerCloudSync: false)
             }
 
+            hasPendingCloudUpload = false
+            hasCompletedInitialSync = true
             syncState = .synced(Date())
             if manual {
                 haptic(.light)
@@ -398,14 +506,125 @@ final class LedgerStore: ObservableObject {
             chosenBalance = preferRemote ? remote.baseBalance : local.baseBalance
         }
 
+        let cleanLocalNick = local.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanRemoteNick = remote.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chosenNick: String
+        if !cleanLocalNick.isEmpty && cleanRemoteNick.isEmpty {
+            chosenNick = cleanLocalNick
+        } else if cleanLocalNick.isEmpty && !cleanRemoteNick.isEmpty {
+            chosenNick = cleanRemoteNick
+        } else {
+            chosenNick = preferRemote ? cleanRemoteNick : cleanLocalNick
+        }
+
+        let localHasAvatar = (local.avatarBase64?.isEmpty == false) || (local.avatarSymbol?.isEmpty == false)
+        let remoteHasAvatar = (remote.avatarBase64?.isEmpty == false) || (remote.avatarSymbol?.isEmpty == false)
+        let chosenAvatarBase64: String?
+        let chosenAvatarSymbol: String?
+        if localHasAvatar && !remoteHasAvatar {
+            chosenAvatarBase64 = local.avatarBase64
+            chosenAvatarSymbol = local.avatarSymbol
+        } else if !localHasAvatar && remoteHasAvatar {
+            chosenAvatarBase64 = remote.avatarBase64
+            chosenAvatarSymbol = remote.avatarSymbol
+        } else {
+            chosenAvatarBase64 = preferRemote ? remote.avatarBase64 : local.avatarBase64
+            chosenAvatarSymbol = preferRemote ? remote.avatarSymbol : local.avatarSymbol
+        }
+
         return LedgerDataSnapshot(
             transactions: mergedTx,
             subscriptions: mergedSubs,
             goals: mergedGoals,
             baseBalance: chosenBalance,
             hideBalance: preferRemote ? remote.hideBalance : local.hideBalance,
+            nickname: chosenNick,
+            avatarBase64: chosenAvatarBase64,
+            avatarSymbol: chosenAvatarSymbol,
             updatedAt: max(localDate, max(remoteDate, Date()))
         )
+    }
+
+    // MARK: - Profile Mutations
+
+    func updateNickname(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        nickname = String(trimmed.prefix(28))
+        saveLocal(markDirty: true, triggerCloudSync: true)
+        haptic(.light)
+        showToast(nickname.isEmpty ? "Никнейм сброшен" : "Никнейм сохранён")
+    }
+
+    func updateAvatarFromImageData(_ rawData: Data) {
+        guard let prepared = Self.prepareCompressedAvatar(from: rawData) else {
+            showToast("Не удалось обработать фото")
+            return
+        }
+        avatarBase64 = prepared.base64
+        avatarSymbol = nil
+        avatarImage = prepared.image
+        saveLocal(markDirty: true, triggerCloudSync: true)
+        haptic(.medium)
+        showToast("Аватарка обновлена")
+    }
+
+    func selectAvatarSymbol(_ symbol: String) {
+        avatarSymbol = symbol
+        avatarBase64 = nil
+        avatarImage = nil
+        saveLocal(markDirty: true, triggerCloudSync: true)
+        haptic(.light)
+        showToast("Аватарка обновлена")
+    }
+
+    func clearAvatar() {
+        avatarBase64 = nil
+        avatarSymbol = nil
+        avatarImage = nil
+        saveLocal(markDirty: true, triggerCloudSync: true)
+        haptic(.light)
+        showToast("Аватарка сброшена")
+    }
+
+    private static func decodeImage(fromBase64 raw: String?) -> UIImage? {
+        guard let raw, !raw.isEmpty, let data = Data(base64Encoded: raw) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
+    private static func prepareCompressedAvatar(from rawData: Data) -> (image: UIImage, base64: String)? {
+        guard let original = UIImage(data: rawData) else { return nil }
+        let targetSide: CGFloat = 256
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: targetSide, height: targetSide), format: format)
+        let rendered = renderer.image { _ in
+            UIColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 1).setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: targetSide, height: targetSide))
+
+            let srcSize = original.size
+            guard srcSize.width > 0, srcSize.height > 0 else { return }
+            let scale = max(targetSide / srcSize.width, targetSide / srcSize.height)
+            let drawW = srcSize.width * scale
+            let drawH = srcSize.height * scale
+            let drawRect = CGRect(
+                x: (targetSide - drawW) / 2.0,
+                y: (targetSide - drawH) / 2.0,
+                width: drawW,
+                height: drawH
+            )
+            original.draw(in: drawRect)
+        }
+
+        var jpeg = rendered.jpegData(compressionQuality: 0.72)
+        if let data = jpeg, data.count > 65_000 {
+            jpeg = rendered.jpegData(compressionQuality: 0.52)
+        }
+        guard let finalData = jpeg else { return nil }
+        return (rendered, finalData.base64EncodedString())
     }
 
     // MARK: - Mutations

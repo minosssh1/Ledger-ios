@@ -235,6 +235,9 @@ struct LedgerDataSnapshot: Codable {
     var goals: [GoalItem]
     var baseBalance: Double
     var hideBalance: Bool
+    var nickname: String
+    var avatarBase64: String?
+    var avatarSymbol: String?
     var updatedAt: Date
 
     init(
@@ -243,6 +246,9 @@ struct LedgerDataSnapshot: Codable {
         goals: [GoalItem] = [],
         baseBalance: Double = 0,
         hideBalance: Bool = false,
+        nickname: String = "",
+        avatarBase64: String? = nil,
+        avatarSymbol: String? = nil,
         updatedAt: Date = Date(timeIntervalSince1970: 0)
     ) {
         self.transactions = transactions
@@ -250,11 +256,14 @@ struct LedgerDataSnapshot: Codable {
         self.goals = goals
         self.baseBalance = baseBalance
         self.hideBalance = hideBalance
+        self.nickname = nickname
+        self.avatarBase64 = avatarBase64
+        self.avatarSymbol = avatarSymbol
         self.updatedAt = updatedAt
     }
 
     enum CodingKeys: String, CodingKey {
-        case transactions, subscriptions, goals, baseBalance, hideBalance, updatedAt
+        case transactions, subscriptions, goals, baseBalance, hideBalance, nickname, avatarBase64, avatarSymbol, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -264,6 +273,9 @@ struct LedgerDataSnapshot: Codable {
         self.goals = (try? c.decode([GoalItem].self, forKey: .goals)) ?? []
         self.baseBalance = LenientDecoding.double(from: c, key: .baseBalance, default: 0)
         self.hideBalance = (try? c.decode(Bool.self, forKey: .hideBalance)) ?? false
+        self.nickname = LenientDecoding.string(from: c, key: .nickname, default: "")
+        self.avatarBase64 = try? c.decodeIfPresent(String.self, forKey: .avatarBase64)
+        self.avatarSymbol = try? c.decodeIfPresent(String.self, forKey: .avatarSymbol)
         if let date = try? c.decode(Date.self, forKey: .updatedAt) {
             self.updatedAt = date
         } else if let ts = try? c.decode(Double.self, forKey: .updatedAt) {
@@ -272,6 +284,25 @@ struct LedgerDataSnapshot: Codable {
             self.updatedAt = Date(timeIntervalSince1970: 0)
         }
     }
+}
+
+struct AvatarPreset: Identifiable, Hashable {
+    let id: String
+    let symbol: String
+    let label: String
+
+    static let catalog: [AvatarPreset] = [
+        AvatarPreset(id: "person", symbol: "person.fill", label: "Профиль"),
+        AvatarPreset(id: "bolt", symbol: "bolt.fill", label: "Энергия"),
+        AvatarPreset(id: "flame", symbol: "flame.fill", label: "Огонь"),
+        AvatarPreset(id: "crown", symbol: "crown.fill", label: "Статус"),
+        AvatarPreset(id: "diamond", symbol: "diamond.fill", label: "Кристалл"),
+        AvatarPreset(id: "moon", symbol: "moon.stars.fill", label: "Ночь"),
+        AvatarPreset(id: "sparkles", symbol: "sparkles", label: "Искры"),
+        AvatarPreset(id: "leaf", symbol: "leaf.fill", label: "Рост"),
+        AvatarPreset(id: "game", symbol: "gamecontroller.fill", label: "Игра"),
+        AvatarPreset(id: "headphones", symbol: "headphones", label: "Музыка")
+    ]
 }
 
 enum SyncState: Equatable {

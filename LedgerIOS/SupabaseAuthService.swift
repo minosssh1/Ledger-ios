@@ -23,6 +23,7 @@ struct SupabaseUser: Codable, Equatable {
     let email: String?
     let provider: String?
     let displayName: String?
+    let avatarURL: String?
 
     var bestLabel: String {
         if let name = displayName, !name.isEmpty { return name }
@@ -432,7 +433,9 @@ final class SupabaseAuthService: NSObject, ASWebAuthenticationPresentationContex
             ?? (userMeta?["name"] as? String)
             ?? (userMeta?["global_name"] as? String)
             ?? (userMeta?["preferred_username"] as? String)
-        return SupabaseUser(id: id, email: email, provider: provider, displayName: displayName)
+        let avatarURL = (userMeta?["avatar_url"] as? String)
+            ?? (userMeta?["picture"] as? String)
+        return SupabaseUser(id: id, email: email, provider: provider, displayName: displayName, avatarURL: avatarURL)
     }
 
     private static func extractErrorMessage(from data: Data) -> String? {

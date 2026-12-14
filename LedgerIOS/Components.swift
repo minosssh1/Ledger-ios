@@ -552,3 +552,77 @@ struct TransactionRowView: View {
         .padding(.vertical, 6)
     }
 }
+
+struct UserAvatarView: View {
+    let image: UIImage?
+    let symbol: String?
+    let fallbackURL: URL?
+    let initial: String
+    let size: CGFloat
+    var showSyncDot: Bool = false
+    var isSyncing: Bool = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            avatarCore
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+
+            if showSyncDot {
+                Circle()
+                    .fill(isSyncing ? CarbonTheme.silver : Color.white)
+                    .frame(width: max(9, size * 0.25), height: max(9, size * 0.25))
+                    .overlay(Circle().strokeBorder(CarbonTheme.canvas, lineWidth: 1.5))
+                    .opacity(isSyncing ? 0.65 : 1.0)
+                    .animation(.easeInOut(duration: 0.25), value: isSyncing)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avatarCore: some View {
+        if let image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else if let symbol, !symbol.isEmpty {
+            ZStack {
+                graphiteBackground
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+        } else if let fallbackURL {
+            AsyncImage(url: fallbackURL) { phase in
+                switch phase {
+                case .success(let remoteImage):
+                    remoteImage
+                        .resizable()
+                        .scaledToFill()
+                default:
+                    monogramView
+                }
+            }
+        } else {
+            monogramView
+        }
+    }
+
+    private var monogramView: some View {
+        ZStack {
+            graphiteBackground
+            Text(initial)
+                .font(.system(size: size * 0.37, weight: .bold))
+                .foregroundColor(.white)
+        }
+    }
+
+    private var graphiteBackground: some View {
+        LinearGradient(
+            colors: [Color(hex: 0x32353D), Color(hex: 0x16171B)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
