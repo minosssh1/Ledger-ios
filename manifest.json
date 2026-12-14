@@ -1,0 +1,15 @@
+{
+  "version": "2.2.1",
+  "minAppVersion": "2.2.1",
+  "nativeOnly": true,
+  "bundleId": "com.ledger.personal",
+  "notes": "Ledger v2.2.1: отдельный Bundle ID com.ledger.personal без конфликта со Spotify, прямой системный OTA, никнеймы и аватарки, автосинхронизация",
+  "publishedAt": "2026-12-14T18:57:48Z",
+  "installPlistUrl": "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install/v2.2.1/install.plist",
+  "itmsInstallUrl": "itms-services://?action=download-manifest&url=https%3A%2F%2Fckpfmihffwhwwtuciikh.supabase.co%2Ffunctions%2Fv1%2Fota-install%2Fv2.2.1%2Finstall.plist",
+  "otaDirectIpaUrl": "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install/ipa/v2.2.1/Ledger-signed.ipa",
+  "signedIpaUrl": "https://github.com/minosssh1/Ledger-ios/releases/download/v2.2.1/Ledger-signed.ipa",
+  "unsignedIpaUrl": "https://github.com/minosssh1/Ledger-ios/releases/download/v2.2.1/Ledger-unsigned.ipa",
+  "releaseUrl": "https://github.com/minosssh1/Ledger-ios/releases/latest",
+  "appsSourceUrl": "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/apps.json"
+}
