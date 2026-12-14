@@ -9,9 +9,9 @@ SIGNED_OUT="$ROOT/build/signed"
 SIGNED_APP="$SIGNED_OUT/Payload/Ledger.app"
 SIGNED_IPA="$ROOT/build/Ledger-signed.ipa"
 ENTITLEMENTS="$ROOT/build/entitlements.plist"
-TMPKC="$ROOT/build/temp_signing.keychain-db"
+TMPKC="/tmp/ledger_sign_$$.keychain-db"
 
-for req in "$SIGN_DIR/cert.p12" "$SIGN_DIR/profile.mobileprovision" "$SIGN_DIR/AppleWWDRCAG3.cer" "$SIGN_DIR/signing.env"; do
+for req in "$SIGN_DIR/cert.p12" "$SIGN_DIR/profile.mobileprovision" "$SIGN_DIR/AppleWWDRCAG3.cer" "$SIGN_DIR/AppleRootCA.cer" "$SIGN_DIR/signing.env"; do
   if [[ ! -f "$req" ]]; then
     echo "ERROR: Missing required signing file: $req" >&2
     exit 1
@@ -60,8 +60,10 @@ chmod 755 "$SIGNED_APP/Ledger"
 
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$SIGNED_APP/Info.plist"
 cp "$SIGN_DIR/profile.mobileprovision" "$SIGNED_APP/embedded.mobileprovision"
+chmod 644 "$SIGNED_APP/embedded.mobileprovision"
+xattr -cr "$SIGNED_APP"
 
-# 4. Sign inside an isolated temporary keychain and always restore user's original keychain search list
+# 4. Sign inside a completely isolated temporary keychain and always restore user's original keychain list
 ORIG_KEYCHAINS=()
 while IFS= read -r line; do
   kc="$(echo "$line" | sed -E 's/^[[:space:]]*"([^"]+)".*/\1/')"
@@ -84,10 +86,11 @@ security create-keychain -p "$KC_PASS" "$TMPKC"
 security set-keychain-settings -lut 1200 "$TMPKC"
 security unlock-keychain -p "$KC_PASS" "$TMPKC"
 
+security import "$SIGN_DIR/AppleRootCA.cer" -k "$TMPKC" -T /usr/bin/codesign >/dev/null
 security import "$SIGN_DIR/AppleWWDRCAG3.cer" -k "$TMPKC" -T /usr/bin/codesign >/dev/null
 security import "$SIGN_DIR/cert.p12" -k "$TMPKC" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$TMPKC" >/dev/null
-security list-keychains -d user -s "$TMPKC" "${ORIG_KEYCHAINS[@]}"
+security list-keychains -d user -s "$TMPKC"
 
 IDENTITY_HASH="$(security find-identity -v -p codesigning "$TMPKC" | awk '/1\)/ {print $2; exit}')"
 if [[ -z "$IDENTITY_HASH" ]]; then
@@ -96,7 +99,7 @@ if [[ -z "$IDENTITY_HASH" ]]; then
   exit 1
 fi
 
-/usr/bin/codesign --force --sign "$IDENTITY_HASH" --entitlements "$ENTITLEMENTS" --timestamp=none "$SIGNED_APP"
+/usr/bin/codesign --force --keychain "$TMPKC" --sign "$IDENTITY_HASH" --entitlements "$ENTITLEMENTS" --timestamp=none "$SIGNED_APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$SIGNED_APP"
 
 # Verify Foundation.Bundle parses the signed app cleanly
