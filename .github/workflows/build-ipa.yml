@@ -9,9 +9,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: "build-ipa-${{ github.ref }}"
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - name: Checkout repository (SHA-256 compatible)
         env:
@@ -22,16 +26,21 @@ jobs:
           git fetch --depth=1 origin "${GITHUB_REF}"
           git checkout FETCH_HEAD
 
-      - name: Build unsigned IPA
+      - name: Build unsigned IPA and source archive
         run: |
           chmod +x scripts/build-unsigned-ipa.sh
           ./scripts/build-unsigned-ipa.sh
+          TAG="${GITHUB_REF_NAME:-dev}"
+          git archive --format=zip --prefix=Ledger-iOS/ -o "build/Ledger-iOS-source-${TAG}.zip" HEAD
+          ls -lh build/Ledger-unsigned.ipa "build/Ledger-iOS-source-${TAG}.zip"
 
-      - name: Upload IPA artifact
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Ledger-unsigned-ipa
-          path: build/Ledger-unsigned.ipa
+          name: Ledger-release-files
+          path: |
+            build/Ledger-unsigned.ipa
+            build/Ledger-iOS-source-*.zip
 
       - name: Publish GitHub Release (on tag)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -39,10 +48,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          SRC_ZIP="build/Ledger-iOS-source-${TAG}.zip"
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" build/Ledger-unsigned.ipa --clobber
+            gh release upload "${TAG}" build/Ledger-unsigned.ipa "${SRC_ZIP}" --clobber
           else
-            gh release create "${TAG}" build/Ledger-unsigned.ipa \
+            gh release create "${TAG}" build/Ledger-unsigned.ipa "${SRC_ZIP}" \
               --title "Ledger iOS ${TAG}" \
               --generate-notes
           fi
+
+      - name: Refresh OTA branch and Feather apps.json (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/generate-ota-manifest.py --out site
+          OBJ_FORMAT="$(git rev-parse --show-object-format)"
+          cd site
+          git init --object-format="${OBJ_FORMAT}" -b ota
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Sync apps.json and OTA bundle for ${GITHUB_REF_NAME}"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin ota
