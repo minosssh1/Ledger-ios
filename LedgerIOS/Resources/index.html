@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17181b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ledger"><meta name="format-detection" content="telephone=no"><title>Ledger — личные финансы</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark">◒</span><span>ledger<span class="brand-dot">.</span></span></a>
+    <div class="side-label">МЕНЮ</div>
+    <nav class="nav">
+      <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span>Обзор</button>
+      <button class="nav-item" data-page="transactions"><span class="nav-icon">↕</span>Операции</button>
+      <button class="nav-item" data-page="subscriptions"><span class="nav-icon">◷</span>Подписки</button>
+      <button class="nav-item" data-page="goals"><span class="nav-icon">◎</span>Накопления</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="local-status"><i></i><span>На этом устройстве</span><b>ONLINE</b></div><div class="profile"><div class="avatar">Я</div><div><strong>Мои финансы</strong><small>Личный аккаунт</small></div><span class="dots">···</span></div></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="mobile-brand"><span class="brand-mark">◒</span> ledger<span class="brand-dot">.</span></div><div class="crumb"><span>Пространство</span><b>/</b><strong id="crumbName">Обзор</strong></div><div class="top-actions"><div class="date-chip" id="today"></div><button class="icon-button" id="quickAdd" title="Добавить операцию">＋</button></div></header>
+    <section class="page active" id="page-overview">
+      <div class="welcome-row"><div><div class="eyebrow">ТВОЯ ФИНАНСОВАЯ КАРТИНА</div><h1>Всё под контролем<span class="green-dot">.</span></h1><p class="subheading">Спокойствие начинается с ясности.</p></div><button class="primary-btn" id="addIncome">＋ <span>Новая операция</span></button></div>
+      <div class="stats-grid">
+        <article class="stat-card balance-card tilt"><div class="stat-top"><span>Общий баланс</span><span class="stat-symbol">↗</span></div><div class="stat-value" id="balance">₴0</div><div class="stat-foot"><span class="status-pill positive">● Финансовый итог</span><span class="muted">Доходы − расходы</span></div><div class="balance-orb"></div></article>
+        <article class="stat-card tilt"><div class="stat-top"><span>Доходы</span><span class="mini-icon income-icon">↙</span></div><div class="stat-value" id="income">₴0</div><div class="stat-foot"><span class="trend positive">↗</span><span class="muted">За всё время</span></div></article>
+        <article class="stat-card tilt"><div class="stat-top"><span>Расходы</span><span class="mini-icon expense-icon">↗</span></div><div class="stat-value" id="expense">₴0</div><div class="stat-foot"><span class="muted">За всё время</span></div></article>
+        <article class="stat-card tilt"><div class="stat-top"><span>Подписки в месяц</span><span class="mini-icon sub-icon">◷</span></div><div class="stat-value" id="monthlySubs">₴0</div><div class="stat-foot"><span class="muted" id="subCount">0 активных подписок</span></div></article>
+      </div>
+      <div class="content-grid">
+        <section class="panel chart-panel"><div class="panel-head"><div><div class="eyebrow">ДВИЖЕНИЕ СРЕДСТВ</div><h2>Последние операции</h2></div><button class="text-button" data-goto="transactions">Все операции <span>→</span></button></div><div id="recentList" class="recent-list"><div class="empty-state">Пока нет операций. Добавь первую — и здесь появится история.</div></div></section>
+        <section class="panel goals-panel"><div class="panel-head"><div><div class="eyebrow">ТВОИ ПЛАНЫ</div><h2>Цели накоплений</h2></div><button class="round-plus" id="addGoal">＋</button></div><div id="goalPreview" class="goal-preview"><div class="empty-state">Создай цель, чтобы следить за прогрессом.</div></div><button class="wide-link" data-goto="goals">Все цели <span>→</span></button></section>
+      </div>
+      <section class="panel subscriptions-strip"><div class="panel-head"><div><div class="eyebrow">РЕГУЛЯРНЫЕ ПЛАТЕЖИ</div><h2>Подписки</h2></div><button class="text-button" data-goto="subscriptions">Управление <span>→</span></button></div><div id="subPreview" class="sub-preview"><div class="empty-state">Добавь подписки, чтобы не забывать о платежах.</div></div></section>
+    </section>
+    <section class="page" id="page-transactions"><div class="page-heading"><div><div class="eyebrow">ИСТОРИЯ ДЕНЕГ</div><h1>Операции<span class="green-dot">.</span></h1><p class="subheading">Каждое движение — на своём месте.</p></div><button class="primary-btn" id="addTransaction">＋ Добавить</button></div><div class="panel"><div class="toolbar"><div class="search-box">⌕ <input id="transactionSearch" placeholder="Поиск по операциям..."></div><select id="typeFilter"><option value="all">Все операции</option><option value="income">Доходы</option><option value="expense">Расходы</option></select></div><div id="transactionList" class="transaction-list"></div></div></section>
+    <section class="page" id="page-subscriptions"><div class="page-heading"><div><div class="eyebrow">РЕГУЛЯРНЫЕ ПЛАТЕЖИ</div><h1>Подписки<span class="green-dot">.</span></h1><p class="subheading">Знай, куда уходят деньги каждый месяц.</p></div><button class="primary-btn" id="addSubscription">＋ Добавить</button></div><div class="subscription-summary"><div><span>Ежемесячная нагрузка</span><strong id="subsTotal">₴0</strong></div><div><span>Активных подписок</span><strong id="subsNumber">0</strong></div><div><span>В год (оценка)</span><strong id="subsYear">₴0</strong></div></div><div id="subscriptionList" class="subscription-grid"></div></section>
+    <section class="page" id="page-goals"><div class="page-heading"><div><div class="eyebrow">БУДУЩЕЕ, КОТОРОЕ ТЫ СОЗДАЁШЬ</div><h1>Накопления<span class="green-dot">.</span></h1><p class="subheading">Большие планы складываются из маленьких шагов.</p></div><button class="primary-btn" id="addGoalPage">＋ Новая цель</button></div><div id="goalsList" class="goals-grid"></div></section>
+    <footer class="footer"><span>LEDGER</span> <span>·</span> <span id="appVersionLabel">v1.0.2</span> <span>·</span> <button type="button" class="footer-link" id="checkUpdateBtn">Проверить обновления</button></footer>
+  </main>
+</div>
+<div class="ota-banner" id="otaBanner" aria-live="polite"><div class="ota-banner-text"><strong id="otaBannerTitle">Доступно обновление</strong><small id="otaBannerSub"></small></div><div class="ota-banner-actions"><button type="button" class="secondary-btn ota-btn" id="otaDismissBtn">Позже</button><button type="button" class="primary-btn ota-btn" id="otaApplyBtn">Обновить</button></div></div>
+<div class="modal-backdrop" id="modalBackdrop"><form class="modal" id="entryForm"><div class="modal-head"><div><div class="eyebrow" id="modalEyebrow">НОВАЯ ЗАПИСЬ</div><h2 id="modalTitle">Добавить операцию</h2></div><button type="button" class="close-btn" id="closeModal">×</button></div><div id="modalFields"></div><div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Отмена</button><button class="primary-btn" type="submit" id="saveEntry">Сохранить</button></div></form></div>
+<div class="toast" id="toast"><span class="toast-check">✓</span><span id="toastText">Сохранено</span></div>
+<script src="app.js"></script>
+</body></html>
