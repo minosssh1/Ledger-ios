@@ -10,6 +10,7 @@ from pathlib import Path
 
 OWNER = os.environ.get("GITHUB_REPOSITORY_OWNER", "minosssh1")
 REPO = os.environ.get("GITHUB_REPOSITORY", f"{OWNER}/Ledger-ios").split("/")[-1]
+RAW_BASE = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/ota"
 PAGES_BASE = f"https://{OWNER}.github.io/{REPO}"
 OTA_FILES = ["index.html", "style.css", "app.js"]
 
@@ -47,22 +48,24 @@ def fetch_latest_ipa_release(owner: str, repo: str):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Ledger OTA manifest and Feather source")
-    parser.add_argument("--out", default="site", help="Output directory for GitHub Pages")
+    parser.add_argument("--out", default="site", help="Output directory for OTA branch / GitHub Pages")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
     res_dir = root / "LedgerIOS" / "Resources"
     out_dir = (root / args.out).resolve()
-    ota_files_dir = out_dir / "ota" / "files"
-
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    ota_files_dir.mkdir(parents=True, exist_ok=True)
 
     meta = json.loads((res_dir / "web-version.json").read_text(encoding="utf-8"))
     version = str(meta["version"]).strip()
     min_app_version = str(meta.get("minAppVersion", "1.0.2")).strip()
     notes = str(meta.get("notes", "")).strip()
+
+    # Immutable versioned folder avoids CDN cache/SHA-256 mismatch after publishing new versions
+    ota_files_dir = out_dir / "files" / version
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    ota_files_dir.mkdir(parents=True, exist_ok=True)
 
     manifest_files = []
     for rel_path in OTA_FILES:
@@ -78,7 +81,6 @@ def main():
             "size": dst.stat().st_size,
         })
 
-    # Copy web-version.json as well for reference
     shutil.copy2(res_dir / "web-version.json", ota_files_dir / "web-version.json")
 
     now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -87,16 +89,15 @@ def main():
         "minAppVersion": min_app_version,
         "notes": notes,
         "publishedAt": now_iso,
-        "baseUrl": f"{PAGES_BASE}/ota/files",
+        "baseUrl": f"{RAW_BASE}/files/{version}",
         "releaseUrl": f"https://github.com/{OWNER}/{REPO}/releases/latest",
         "files": manifest_files,
     }
-    (out_dir / "ota" / "manifest.json").write_text(
+    (out_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
-    # Generate AltStore/Feather compatible source (apps.json)
     latest_ipa = fetch_latest_ipa_release(OWNER, REPO)
     versions_list = []
     if latest_ipa:
@@ -113,7 +114,7 @@ def main():
         "name": "Ledger iOS",
         "identifier": "com.ledger.personal.source",
         "subtitle": "Автономный учёт личных финансов",
-        "sourceURL": f"{PAGES_BASE}/apps.json",
+        "sourceURL": f"{RAW_BASE}/apps.json",
         "apps": [
             {
                 "name": "Ledger",
@@ -130,7 +131,6 @@ def main():
         encoding="utf-8",
     )
 
-    # Write status landing page
     rows = "\n".join(
         f"<tr><td><code>{f['path']}</code></td><td>{f['size']} B</td><td><code>{f['sha256'][:16]}…</code></td></tr>"
         for f in manifest_files
@@ -159,8 +159,9 @@ def main():
     <p>Текущая веб-версия: <code>v{version}</code> (мин. версия приложения: <code>v{min_app_version}</code>)</p>
     <div class="card">
       <strong>Эндпоинты обновлений</strong>
-      <p>Web OTA Manifest: <a href="ota/manifest.json"><code>{PAGES_BASE}/ota/manifest.json</code></a></p>
-      <p>Feather / AltStore Source: <a href="apps.json"><code>{PAGES_BASE}/apps.json</code></a></p>
+      <p>Web OTA Manifest (Raw CDN): <a href="{RAW_BASE}/manifest.json"><code>{RAW_BASE}/manifest.json</code></a></p>
+      <p>Feather / AltStore Source: <a href="{RAW_BASE}/apps.json"><code>{RAW_BASE}/apps.json</code></a></p>
+      <p>GitHub Pages (optional): <a href="{PAGES_BASE}/manifest.json"><code>{PAGES_BASE}/manifest.json</code></a></p>
       <p>GitHub Releases (IPA): <a href="https://github.com/{OWNER}/{REPO}/releases"><code>github.com/{OWNER}/{REPO}/releases</code></a></p>
       <small>Обновлено: {now_iso}</small>
     </div>
@@ -177,7 +178,7 @@ def main():
 """
     (out_dir / "index.html").write_text(landing, encoding="utf-8")
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
-    print(f"Generated OTA site at {out_dir} for version v{version}")
+    print(f"Generated OTA bundle at {out_dir} for version v{version}")
 
 
 if __name__ == "__main__":

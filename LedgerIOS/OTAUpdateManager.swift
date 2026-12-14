@@ -93,7 +93,10 @@ final class LedgerStorageStore {
 final class OTAUpdateManager {
     static let shared = OTAUpdateManager()
 
-    static let manifestURL = URL(string: "https://minosssh1.github.io/Ledger-ios/ota/manifest.json")!
+    static let manifestURLs: [URL] = [
+        URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/manifest.json")!,
+        URL(string: "https://minosssh1.github.io/Ledger-ios/manifest.json")!
+    ]
     static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-ios/releases/latest"
     static let requiredFiles = ["index.html", "style.css", "app.js"]
 
@@ -330,22 +333,7 @@ final class OTAUpdateManager {
 
     private func performCheck(manual: Bool) async {
         do {
-            var components = URLComponents(url: Self.manifestURL, resolvingAgainstBaseURL: false)
-            components?.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
-            guard let url = components?.url else { return }
-
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 12)
-            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                if manual {
-                    onEvent?(.failed(message: "Сервер обновлений недоступен"))
-                }
-                return
-            }
-
-            let manifest = try JSONDecoder().decode(OTAManifest.self, from: data)
+            let manifest = try await fetchManifest()
             state.lastCheckedAt = Date()
             saveState()
 
@@ -400,6 +388,31 @@ final class OTAUpdateManager {
                 onEvent?(.failed(message: "Нет сети или ошибка проверки обновлений"))
             }
         }
+    }
+
+    private func fetchManifest() async throws -> OTAManifest {
+        var lastError: Error = NSError(domain: "OTA", code: 1000, userInfo: [NSLocalizedDescriptionKey: "Сервер обновлений недоступен"])
+        let timestamp = String(Int(Date().timeIntervalSince1970))
+
+        for baseURL in Self.manifestURLs {
+            var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+            components?.queryItems = [URLQueryItem(name: "t", value: timestamp)]
+            guard let url = components?.url else { continue }
+
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 12)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+            do {
+                let (data, response) = try await session.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    continue
+                }
+                return try JSONDecoder().decode(OTAManifest.self, from: data)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
     }
 
     private func downloadAndVerify(manifest: OTAManifest) async throws {
