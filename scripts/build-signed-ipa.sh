@@ -86,11 +86,10 @@ security create-keychain -p "$KC_PASS" "$TMPKC"
 security set-keychain-settings -lut 1200 "$TMPKC"
 security unlock-keychain -p "$KC_PASS" "$TMPKC"
 
-security import "$SIGN_DIR/AppleRootCA.cer" -k "$TMPKC" -T /usr/bin/codesign >/dev/null
-security import "$SIGN_DIR/AppleWWDRCAG3.cer" -k "$TMPKC" -T /usr/bin/codesign >/dev/null
+security import "$SIGN_DIR/AppleWWDRCAG3.cer" -k "$TMPKC" -T /usr/bin/codesign >/dev/null 2>&1 || true
 security import "$SIGN_DIR/cert.p12" -k "$TMPKC" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$TMPKC" >/dev/null
-security list-keychains -d user -s "$TMPKC"
+security list-keychains -d user -s "$TMPKC" "${ORIG_KEYCHAINS[@]}"
 
 IDENTITY_HASH="$(security find-identity -v -p codesigning "$TMPKC" | awk '/1\)/ {print $2; exit}')"
 if [[ -z "$IDENTITY_HASH" ]]; then
