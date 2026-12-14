@@ -1,0 +1,4 @@
+{
+  "tag": "v2.2.1",
+  "notes": "Ledger v2.2.1: отдельный Bundle ID com.ledger.personal без конфликта со Spotify, прямой системный OTA, никнеймы и аватарки, автосинхронизация"
+}

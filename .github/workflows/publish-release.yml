@@ -1,0 +1,62 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    branches: ["release-staging"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release-staging (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout FETCH_HEAD
+
+      - name: Publish GitHub Release with signed IPA, unsigned IPA, and sources
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="$(python3 -c 'import json; print(json.load(open("release-meta.json"))["tag"])')"
+          NOTES="$(python3 -c 'import json; print(json.load(open("release-meta.json")).get("notes", ""))')"
+          SRC_ZIP="Ledger-iOS-source-${TAG}.zip"
+          ASSETS=()
+          [[ -f Ledger-signed.ipa ]] && ASSETS+=(Ledger-signed.ipa)
+          [[ -f Ledger-unsigned.ipa ]] && ASSETS+=(Ledger-unsigned.ipa)
+          [[ -f "${SRC_ZIP}" ]] && ASSETS+=("${SRC_ZIP}")
+          ls -lh "${ASSETS[@]}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+          else
+            gh release create "${TAG}" "${ASSETS[@]}" \
+              --verify-tag \
+              --title "Ledger iOS ${TAG}" \
+              --notes "${NOTES}"
+          fi
+
+      - name: Sync OTA install.plist, manifest.json, and Feather apps.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p main-checkout
+          cd main-checkout
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin main
+          git checkout FETCH_HEAD
+          python3 scripts/generate-ota-manifest.py --out site
+          cd site
+          git init --object-format=sha256 -b ota
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Sync OTA install.plist and apps.json with GitHub Release"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin ota
