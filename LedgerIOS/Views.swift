@@ -133,6 +133,9 @@ struct RootContentView: View {
             case .setBalance:
                 SetBalanceSheet()
                     .presentationDetents([.large])
+            case .account:
+                AccountSheet()
+                    .presentationDetents([.large])
             case .addTransaction(let type):
                 AddTransactionSheet(txType: type)
                     .presentationDetents([.large])
@@ -175,24 +178,41 @@ struct OverviewTabView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Header
                 HStack(spacing: 11) {
-                    Text("Я")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 38, height: 38)
-                        .background(
-                            Circle()
-                                .fill(LinearGradient(colors: [Color(hex: 0x32353D), Color(hex: 0x16171B)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                        )
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        activeSheet = .account
+                    } label: {
+                        HStack(spacing: 11) {
+                            ZStack(alignment: .bottomTrailing) {
+                                Text(store.session?.user.avatarInitial ?? "Я")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 38, height: 38)
+                                    .background(
+                                        Circle()
+                                            .fill(LinearGradient(colors: [Color(hex: 0x32353D), Color(hex: 0x16171B)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                                    )
+                                if store.session != nil {
+                                    Circle()
+                                        .fill(Color.white)
+                                        .frame(width: 10, height: 10)
+                                        .overlay(Circle().strokeBorder(CarbonTheme.canvas, lineWidth: 1.5))
+                                }
+                            }
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("С возвращением,")
-                            .font(.system(size: 11))
-                            .foregroundColor(CarbonTheme.muted)
-                        Text("Мои финансы")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.white)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(store.session == nil ? "Локальный режим" : "Синхронизировано")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(CarbonTheme.muted)
+                                Text(store.session?.user.bestLabel ?? "Привязать аккаунт")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                            }
+                        }
                     }
+                    .buttonStyle(.plain)
 
                     Spacer()
 
@@ -399,7 +419,13 @@ struct OverviewTabView: View {
 
                 // Footer
                 HStack(spacing: 6) {
-                    Text("LEDGER · v\(store.appVersion) ProMotion 120Hz")
+                    Text("LEDGER · v\(store.appVersion)")
+                    Text("·")
+                    Button("Аккаунт") {
+                        activeSheet = .account
+                    }
+                    .underline()
+                    .foregroundColor(CarbonTheme.silver)
                     Text("·")
                     Button("Проверить обновления") {
                         store.checkForUpdates(manual: true)

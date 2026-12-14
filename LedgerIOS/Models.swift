@@ -235,23 +235,26 @@ struct LedgerDataSnapshot: Codable {
     var goals: [GoalItem]
     var baseBalance: Double
     var hideBalance: Bool
+    var updatedAt: Date
 
     init(
         transactions: [TransactionItem] = [],
         subscriptions: [SubscriptionItem] = [],
         goals: [GoalItem] = [],
         baseBalance: Double = 0,
-        hideBalance: Bool = false
+        hideBalance: Bool = false,
+        updatedAt: Date = Date(timeIntervalSince1970: 0)
     ) {
         self.transactions = transactions
         self.subscriptions = subscriptions
         self.goals = goals
         self.baseBalance = baseBalance
         self.hideBalance = hideBalance
+        self.updatedAt = updatedAt
     }
 
     enum CodingKeys: String, CodingKey {
-        case transactions, subscriptions, goals, baseBalance, hideBalance
+        case transactions, subscriptions, goals, baseBalance, hideBalance, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -261,7 +264,21 @@ struct LedgerDataSnapshot: Codable {
         self.goals = (try? c.decode([GoalItem].self, forKey: .goals)) ?? []
         self.baseBalance = LenientDecoding.double(from: c, key: .baseBalance, default: 0)
         self.hideBalance = (try? c.decode(Bool.self, forKey: .hideBalance)) ?? false
+        if let date = try? c.decode(Date.self, forKey: .updatedAt) {
+            self.updatedAt = date
+        } else if let ts = try? c.decode(Double.self, forKey: .updatedAt) {
+            self.updatedAt = Date(timeIntervalSince1970: ts)
+        } else {
+            self.updatedAt = Date(timeIntervalSince1970: 0)
+        }
     }
+}
+
+enum SyncState: Equatable {
+    case localOnly
+    case syncing
+    case synced(Date)
+    case error(String)
 }
 
 struct SubscriptionPreset: Identifiable, Hashable {

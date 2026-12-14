@@ -3,6 +3,7 @@ import UIKit
 
 enum ActiveSheet: Identifiable {
     case setBalance
+    case account
     case addTransaction(TxType)
     case addSubscription
     case addGoal
@@ -11,6 +12,7 @@ enum ActiveSheet: Identifiable {
     var id: String {
         switch self {
         case .setBalance: return "setBalance"
+        case .account: return "account"
         case .addTransaction(let t): return "addTx_\(t.rawValue)"
         case .addSubscription: return "addSubscription"
         case .addGoal: return "addGoal"

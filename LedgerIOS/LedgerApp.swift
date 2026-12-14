@@ -16,6 +16,7 @@ struct LedgerApp: App {
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active {
                         store.checkForUpdates(manual: false)
+                        Task { await store.syncWithCloud(manual: false, mergeOnConflict: false) }
                     }
                 }
         }
