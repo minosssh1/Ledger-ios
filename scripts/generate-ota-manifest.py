@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 
 OWNER = os.environ.get("GITHUB_REPOSITORY_OWNER", "minosssh1")
-REPO = os.environ.get("GITHUB_REPOSITORY", f"{OWNER}/Ledger-iOS").split("/")[-1]
+REPO = os.environ.get("GITHUB_REPOSITORY", f"{OWNER}/Ledger-ios").split("/")[-1]
 PAGES_BASE = f"https://{OWNER}.github.io/{REPO}"
 OTA_FILES = ["index.html", "style.css", "app.js"]
 

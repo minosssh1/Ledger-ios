@@ -4,12 +4,12 @@
 
 ## Возможности и защита OTA-обновлений
 
-- **Мгновенные Web-OTA обновления без переустановки IPA:** при изменении HTML/CSS/JS и пуше в `main` GitHub Actions генерирует `manifest.json` с SHA-256 хешами и публикует его на GitHub Pages (`https://minosssh1.github.io/Ledger-iOS/ota/manifest.json`).
+- **Мгновенные Web-OTA обновления без переустановки IPA:** при изменении HTML/CSS/JS и пуше в `main` GitHub Actions генерирует `manifest.json` с SHA-256 хешами и публикует его на GitHub Pages (`https://minosssh1.github.io/Ledger-ios/ota/manifest.json`).
 - **Целостность и атомарность:** каждый файл проверяется по SHA-256 в `staging/`, затем атомарно переносится в `versions/<version>/`.
 - **Защита данных (`localStorage` + нативный бэкап):** WebView работает на кастомной схеме `ledger://app/` (единый origin для встроенного бандла и OTA-версий), а все данные дополнительно атомарно сохраняются в `Application Support/LedgerData/ledger-data.json` (с резервной копией `.bak.json`).
 - **Watchdog и автооткат:** при первом запуске новой OTA-версии включается 6-секундный watchdog. Если страница не подтвердила готовность (`ready`), упала с ошибкой JS или крашнулась — приложение автоматически откатывается на предыдущую рабочую версию и добавляет битую версию в чёрный список.
 - **Проверка совместимости (`minAppVersion`):** если обновление требует новой нативной сборки Swift, приложение не ставит несовместимый веб-бандл, а предлагает открыть новый релиз IPA.
-- **Источник для Feather / AltStore:** `https://minosssh1.github.io/Ledger-iOS/apps.json` автоматически обновляется при публикации релиза с тегом `v*`.
+- **Источник для Feather / AltStore:** `https://minosssh1.github.io/Ledger-ios/apps.json` автоматически обновляется при публикации релиза с тегом `v*`.
 
 ## Как выпустить обновление
 

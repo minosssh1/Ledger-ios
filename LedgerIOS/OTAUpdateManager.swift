@@ -93,8 +93,8 @@ final class LedgerStorageStore {
 final class OTAUpdateManager {
     static let shared = OTAUpdateManager()
 
-    static let manifestURL = URL(string: "https://minosssh1.github.io/Ledger-iOS/ota/manifest.json")!
-    static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-iOS/releases/latest"
+    static let manifestURL = URL(string: "https://minosssh1.github.io/Ledger-ios/ota/manifest.json")!
+    static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-ios/releases/latest"
     static let requiredFiles = ["index.html", "style.css", "app.js"]
 
     private let fileManager = FileManager.default
