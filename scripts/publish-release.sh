@@ -4,9 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-DEFAULT_VER="$(python3 -c 'import json; print(json.load(open("LedgerIOS/WebApp/web-version.json"))["version"])')"
+DEFAULT_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/LedgerIOS/Info.plist")"
 TAG="${1:-v$DEFAULT_VER}"
-NOTES="$(python3 -c 'import json; print(json.load(open("LedgerIOS/WebApp/web-version.json")).get("notes", ""))')"
+NOTES="Нативное SwiftUI-приложение Carbon Mono: карта с акселерометром, ввод текущего баланса, каталог подписок и Telegram Liquid Glass док"
 
 chmod +x scripts/build-unsigned-ipa.sh
 ./scripts/build-unsigned-ipa.sh

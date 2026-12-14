@@ -32,12 +32,6 @@ if [[ -e "$APP/Resources" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$APP/WebApp/index.html" ]]; then
-  echo "ERROR: Web resources were not copied into Ledger.app/WebApp." >&2
-  find "$APP" -maxdepth 3 -type f | sed "s#^#$APP file: #" >&2
-  exit 1
-fi
-
 rm -rf "$OUT"
 mkdir -p "$OUT/Payload"
 cp -R "$APP" "$OUT/Payload/Ledger.app"
