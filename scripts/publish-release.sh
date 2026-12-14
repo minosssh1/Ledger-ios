@@ -4,9 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-DEFAULT_VER="$(python3 -c 'import json; print(json.load(open("LedgerIOS/Resources/web-version.json"))["version"])')"
+DEFAULT_VER="$(python3 -c 'import json; print(json.load(open("LedgerIOS/WebApp/web-version.json"))["version"])')"
 TAG="${1:-v$DEFAULT_VER}"
-NOTES="$(python3 -c 'import json; print(json.load(open("LedgerIOS/Resources/web-version.json")).get("notes", ""))')"
+NOTES="$(python3 -c 'import json; print(json.load(open("LedgerIOS/WebApp/web-version.json")).get("notes", ""))')"
 
 chmod +x scripts/build-unsigned-ipa.sh
 ./scripts/build-unsigned-ipa.sh

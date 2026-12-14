@@ -1,0 +1,5 @@
+{
+  "version": "1.0.3",
+  "minAppVersion": "1.0.3",
+  "notes": "Исправлена структура бандла iOS (WebApp вместо Resources), добавлена иконка приложения и ad-hoc подпись для Feather"
+}

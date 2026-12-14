@@ -14,13 +14,13 @@
 ## Как выпустить обновление
 
 ### 1. Веб-обновление по OTA (HTML/CSS/JS — без переустановки IPA)
-1. Внеси правки в `LedgerIOS/Resources/` (`index.html`, `style.css`, `app.js`).
-2. Увеличь `"version"` в `LedgerIOS/Resources/web-version.json` (например, `1.0.2` → `1.0.3`).
+1. Внеси правки в `LedgerIOS/WebApp/` (`index.html`, `style.css`, `app.js`).
+2. Увеличь `"version"` в `LedgerIOS/WebApp/web-version.json` (например, `1.0.3` → `1.0.4`).
 3. Сделай `git push origin main` — GitHub Actions автоматически задеплоит обновление на GitHub Pages.
 4. Приложение на iPhone само обнаружит обновление при открытии (или по кнопке «Проверить обновления» внизу экрана).
 
 ### 2. Нативное обновление IPA (если менялся Swift-код)
-1. Обнови `CFBundleShortVersionString` и `CFBundleVersion` в `LedgerIOS/Info.plist` и `minAppVersion` в `LedgerIOS/Resources/web-version.json`.
+1. Обнови `CFBundleShortVersionString` и `CFBundleVersion` в `LedgerIOS/Info.plist` и `minAppVersion` в `LedgerIOS/WebApp/web-version.json`.
 2. Создай и запушь тег: `git tag v1.0.3 && git push origin v1.0.3`.
 3. GitHub Actions соберёт `Ledger-unsigned.ipa`, прикрепит его к GitHub Release и обновит `apps.json`.
 

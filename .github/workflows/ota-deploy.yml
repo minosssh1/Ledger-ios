@@ -28,7 +28,7 @@ jobs:
           git checkout FETCH_HEAD
 
       - name: Validate JS syntax
-        run: node --check LedgerIOS/Resources/app.js
+        run: node --check LedgerIOS/WebApp/app.js
 
       - name: Generate OTA manifest and Feather source
         env:

@@ -52,7 +52,7 @@ def main():
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
-    res_dir = root / "LedgerIOS" / "Resources"
+    res_dir = root / "LedgerIOS" / "WebApp"
     out_dir = (root / args.out).resolve()
 
     meta = json.loads((res_dir / "web-version.json").read_text(encoding="utf-8"))
