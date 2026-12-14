@@ -32,11 +32,11 @@ final class LedgerStore: ObservableObject {
 
     private static let manifestURL = URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/manifest.json")!
     private static let appsFeedURL = URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/apps.json")!
-    private static let defaultInstallPlistURL = "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/install.plist"
+    private static let defaultInstallPlistURL = "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install/install.plist"
     private static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-ios/releases/latest"
 
     var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.1"
     }
 
     init() {
@@ -591,7 +591,12 @@ final class LedgerStore: ObservableObject {
 
         let manifest = try JSONDecoder().decode(OTAManifestResponse.self, from: data)
         let plistBase = manifest.installPlistUrl ?? Self.defaultInstallPlistURL
-        let itms = Self.makeItmsURL(plistURL: plistBase, version: manifest.version) ?? manifest.itmsInstallUrl
+        let itms: String?
+        if let directItms = manifest.itmsInstallUrl, !directItms.isEmpty {
+            itms = directItms
+        } else {
+            itms = Self.makeItmsURL(plistURL: plistBase, version: manifest.version)
+        }
         return NativeReleaseInfo(
             version: manifest.version,
             notes: manifest.notes ?? "Доступна новая сборка Ledger iOS",
@@ -602,25 +607,59 @@ final class LedgerStore: ObservableObject {
     }
 
     private static func makeItmsURL(plistURL: String, version: String) -> String? {
-        let separator = plistURL.contains("?") ? "&" : "?"
-        let cacheBusted = "\(plistURL)\(separator)v=\(version)"
+        let targetPlist: String
+        if plistURL.contains("/v\(version)/") {
+            targetPlist = plistURL
+        } else {
+            let separator = plistURL.contains("?") ? "&" : "?"
+            targetPlist = "\(plistURL)\(separator)v=\(version)"
+        }
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
-        guard let encoded = cacheBusted.addingPercentEncoding(withAllowedCharacters: allowed) else {
+        guard let encoded = targetPlist.addingPercentEncoding(withAllowedCharacters: allowed) else {
             return nil
         }
         return "itms-services://?action=download-manifest&url=\(encoded)"
     }
 
+    func startOTAUpdate(_ update: NativeReleaseInfo) {
+        let primaryString = update.itmsURL ?? update.downloadURL
+        guard let primaryURL = URL(string: primaryString) else {
+            if let fallbackURL = URL(string: update.releasePageURL) {
+                UIApplication.shared.open(fallbackURL, options: [:], completionHandler: nil)
+            }
+            return
+        }
+
+        UIApplication.shared.open(primaryURL, options: [:]) { [weak self] success in
+            Task { @MainActor in
+                guard let self else { return }
+                if success {
+                    self.availableUpdate = nil
+                    self.showToast(
+                        "Нажми «Установить» и сверни приложение — обновление скачается на экране «Домой»",
+                        duration: 5.0
+                    )
+                } else {
+                    if let fallbackURL = URL(string: update.releasePageURL) {
+                        UIApplication.shared.open(fallbackURL, options: [:], completionHandler: nil)
+                    }
+                    self.showToast("Открываю страницу релиза для установки IPA", duration: 3.5)
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
-    func showToast(_ message: String) {
+    func showToast(_ message: String, duration: TimeInterval = 2.3) {
         toastTask?.cancel()
         withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
             toastMessage = message
         }
+        let nanos = UInt64(max(0.5, duration) * 1_000_000_000)
         toastTask = Task {
-            try? await Task.sleep(nanoseconds: 2_300_000_000)
+            try? await Task.sleep(nanoseconds: nanos)
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.25)) {
                 self.toastMessage = nil

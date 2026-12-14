@@ -4,7 +4,6 @@ import UIKit
 struct RootContentView: View {
     @EnvironmentObject private var store: LedgerStore
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openURL) private var openURL
 
     @State private var selectedTab: AppTab = .overview
     @State private var plansSubTab: PlansSubTab = .subscriptions
@@ -78,12 +77,7 @@ struct RootContentView: View {
                         .foregroundColor(CarbonTheme.silver)
 
                         Button("Обновить") {
-                            if let target = update.itmsURL ?? Optional(update.downloadURL),
-                               let url = URL(string: target) {
-                                openURL(url)
-                            } else if let url = URL(string: update.releasePageURL) {
-                                openURL(url)
-                            }
+                            store.startOTAUpdate(update)
                         }
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(CarbonTheme.canvas)

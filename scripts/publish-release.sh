@@ -6,7 +6,7 @@ cd "$ROOT"
 
 DEFAULT_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/LedgerIOS/Info.plist")"
 TAG="${1:-v$DEFAULT_VER}"
-NOTES="Ledger ${TAG}: привязка аккаунта (Google / Discord / Email), облачная синхронизация Supabase, системный OTA (itms-services://) и 120Hz ProMotion"
+NOTES="Ledger ${TAG}: исправлен системный OTA через прямой HTTPS-стриминг application/xml и 206 Range, аккаунт Supabase + 120Hz ProMotion"
 
 chmod +x scripts/build-unsigned-ipa.sh scripts/build-signed-ipa.sh
 ./scripts/build-signed-ipa.sh

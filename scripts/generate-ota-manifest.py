@@ -12,6 +12,7 @@ from pathlib import Path
 OWNER = os.environ.get("GITHUB_REPOSITORY_OWNER", "minosssh1")
 REPO = os.environ.get("GITHUB_REPOSITORY", f"{OWNER}/Ledger-ios").split("/")[-1]
 RAW_BASE = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/ota"
+OTA_EDGE_BASE = "https://ckpfmihffwhwwtuciikh.supabase.co/functions/v1/ota-install"
 SIGNED_BUNDLE_ID = "app.dusk7322.coral744"
 
 
@@ -56,16 +57,22 @@ def main():
 
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
-    version = str(plist.get("CFBundleShortVersionString", "2.0.2")).strip()
-    notes = "Ledger v2.1.0: привязка аккаунта (Google / Discord / Email) и облачная синхронизация через Supabase с защитой RLS"
+    version = str(plist.get("CFBundleShortVersionString", "2.1.1")).strip()
+    notes = "Ledger v2.1.1: исправлен системный OTA (прямой XML-манифест и IPA-стриминг), привязка аккаунта Supabase и 120Hz ProMotion"
 
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy icons for install.plist
+    # Copy icons for install.plist and Feather
+    icon57_src = root / "scripts" / "ota-icons" / "icon-57.png"
+    icon512_src = root / "scripts" / "ota-icons" / "icon-512.png"
     icon120_src = root / "LedgerIOS" / "AppIcon60x60@2x.png"
     icon180_src = root / "LedgerIOS" / "AppIcon60x60@3x.png"
+    if icon57_src.is_file():
+        shutil.copy2(icon57_src, out_dir / "icon-57.png")
+    if icon512_src.is_file():
+        shutil.copy2(icon512_src, out_dir / "icon-512.png")
     if icon120_src.is_file():
         shutil.copy2(icon120_src, out_dir / "icon-120.png")
     if icon180_src.is_file():
@@ -87,14 +94,19 @@ def main():
     )
     feather_ipa = latest["unsigned"] if (latest and latest.get("unsigned")) else (latest["signed"] if latest else None)
 
-    # Generate Apple OTA install.plist (for itms-services:// direct install popup)
+    ota_direct_ipa_url = f"{OTA_EDGE_BASE}/ipa/v{rel_version}/Ledger-signed.ipa"
+    install_plist_url = f"{OTA_EDGE_BASE}/v{rel_version}/install.plist"
+    encoded_plist = urllib.parse.quote(install_plist_url, safe="")
+    itms_url = f"itms-services://?action=download-manifest&url={encoded_plist}"
+
+    # Generate Apple OTA install.plist (fallback mirror + same clean asset structure)
     install_plist = {
         "items": [
             {
                 "assets": [
-                    {"kind": "software-package", "url": signed_url},
-                    {"kind": "display-image", "url": f"{RAW_BASE}/icon-120.png"},
-                    {"kind": "full-size-image", "url": f"{RAW_BASE}/icon-180.png"},
+                    {"kind": "software-package", "url": ota_direct_ipa_url},
+                    {"kind": "display-image", "needs-shine": False, "url": f"{OTA_EDGE_BASE}/icon-57.png"},
+                    {"kind": "full-size-image", "needs-shine": False, "url": f"{OTA_EDGE_BASE}/icon-512.png"},
                 ],
                 "metadata": {
                     "bundle-identifier": SIGNED_BUNDLE_ID,
@@ -108,10 +120,6 @@ def main():
     with (out_dir / "install.plist").open("wb") as f:
         plistlib.dump(install_plist, f, fmt=plistlib.FMT_XML)
 
-    install_plist_url = f"{RAW_BASE}/install.plist"
-    encoded_plist = urllib.parse.quote(f"{install_plist_url}?v={rel_version}", safe="")
-    itms_url = f"itms-services://?action=download-manifest&url={encoded_plist}"
-
     manifest = {
         "version": rel_version,
         "minAppVersion": rel_version,
@@ -121,6 +129,7 @@ def main():
         "publishedAt": now_iso,
         "installPlistUrl": install_plist_url,
         "itmsInstallUrl": itms_url,
+        "otaDirectIpaUrl": ota_direct_ipa_url,
         "signedIpaUrl": signed_url,
         "unsignedIpaUrl": unsigned_url,
         "releaseUrl": f"https://github.com/{OWNER}/{REPO}/releases/latest",
