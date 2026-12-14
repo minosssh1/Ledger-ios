@@ -77,8 +77,9 @@ struct RootContentView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(CarbonTheme.silver)
 
-                        Button("Скачать") {
-                            if let url = URL(string: update.downloadURL) {
+                        Button("Обновить") {
+                            if let target = update.itmsURL ?? Optional(update.downloadURL),
+                               let url = URL(string: target) {
                                 openURL(url)
                             } else if let url = URL(string: update.releasePageURL) {
                                 openURL(url)

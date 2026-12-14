@@ -301,6 +301,7 @@ struct CategoryTotal: Identifiable, Equatable {
 struct NativeReleaseInfo: Equatable {
     let version: String
     let notes: String
+    let itmsURL: String?
     let downloadURL: String
     let releasePageURL: String
 }

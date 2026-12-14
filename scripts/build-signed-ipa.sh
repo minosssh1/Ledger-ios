@@ -1,0 +1,122 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SIGN_DIR="$ROOT/signing"
+DERIVED="$ROOT/build/DerivedData"
+RAW_APP="$DERIVED/Build/Products/Release-iphoneos/Ledger.app"
+SIGNED_OUT="$ROOT/build/signed"
+SIGNED_APP="$SIGNED_OUT/Payload/Ledger.app"
+SIGNED_IPA="$ROOT/build/Ledger-signed.ipa"
+ENTITLEMENTS="$ROOT/build/entitlements.plist"
+TMPKC="$ROOT/build/temp_signing.keychain-db"
+
+for req in "$SIGN_DIR/cert.p12" "$SIGN_DIR/profile.mobileprovision" "$SIGN_DIR/AppleWWDRCAG3.cer" "$SIGN_DIR/signing.env"; do
+  if [[ ! -f "$req" ]]; then
+    echo "ERROR: Missing required signing file: $req" >&2
+    exit 1
+  fi
+done
+
+# shellcheck disable=SC1091
+source "$SIGN_DIR/signing.env"
+
+# 1. Build clean Release Ledger.app & Ledger-unsigned.ipa
+"$ROOT/scripts/build-unsigned-ipa.sh"
+
+# 2. Extract Team ID, App ID, and Bundle ID from provisioning profile and build clean minimal entitlements
+read -r TEAM_ID BUNDLE_ID < <(python3 - "$SIGN_DIR/profile.mobileprovision" "$ENTITLEMENTS" <<'PY'
+import plistlib, subprocess, sys
+prov_path, ent_out = sys.argv[1], sys.argv[2]
+xml_bytes = subprocess.check_output(["security", "cms", "-D", "-i", prov_path])
+prov = plistlib.loads(xml_bytes)
+ent = prov["Entitlements"]
+app_id_full = ent["application-identifier"]
+team_id = ent.get("com.apple.developer.team-identifier") or prov["TeamIdentifier"][0]
+prefix = f"{team_id}."
+suffix = app_id_full[len(prefix):] if app_id_full.startswith(prefix) else app_id_full
+bundle_id = "com.ledger.personal" if suffix == "*" else suffix
+final_app_id = f"{team_id}.{bundle_id}"
+
+clean_ent = {
+    "application-identifier": final_app_id,
+    "com.apple.developer.team-identifier": team_id,
+    "get-task-allow": bool(ent.get("get-task-allow", False)),
+    "keychain-access-groups": [f"{team_id}.*"],
+}
+with open(ent_out, "wb") as f:
+    plistlib.dump(clean_ent, f)
+print(team_id, bundle_id)
+PY
+)
+
+echo "Signing for Bundle ID: $BUNDLE_ID (Team: $TEAM_ID)"
+
+# 3. Prepare Payload/Ledger.app with embedded provisioning profile and matching CFBundleIdentifier
+rm -rf "$SIGNED_OUT"
+mkdir -p "$SIGNED_OUT/Payload"
+cp -R "$RAW_APP" "$SIGNED_APP"
+chmod 755 "$SIGNED_APP/Ledger"
+
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$SIGNED_APP/Info.plist"
+cp "$SIGN_DIR/profile.mobileprovision" "$SIGNED_APP/embedded.mobileprovision"
+
+# 4. Sign inside an isolated temporary keychain and always restore user's original keychain search list
+ORIG_KEYCHAINS=()
+while IFS= read -r line; do
+  kc="$(echo "$line" | sed -E 's/^[[:space:]]*"([^"]+)".*/\1/')"
+  if [[ -n "$kc" ]]; then
+    ORIG_KEYCHAINS+=("$kc")
+  fi
+done < <(security list-keychains -d user)
+
+cleanup() {
+  if [[ ${#ORIG_KEYCHAINS[@]} -gt 0 ]]; then
+    security list-keychains -d user -s "${ORIG_KEYCHAINS[@]}" >/dev/null 2>&1 || true
+  fi
+  security delete-keychain "$TMPKC" >/dev/null 2>&1 || rm -f "$TMPKC"
+}
+trap cleanup EXIT
+
+KC_PASS="ledger_tmp_$(date +%s)"
+rm -f "$TMPKC"
+security create-keychain -p "$KC_PASS" "$TMPKC"
+security set-keychain-settings -lut 1200 "$TMPKC"
+security unlock-keychain -p "$KC_PASS" "$TMPKC"
+
+security import "$SIGN_DIR/AppleWWDRCAG3.cer" -k "$TMPKC" -T /usr/bin/codesign >/dev/null
+security import "$SIGN_DIR/cert.p12" -k "$TMPKC" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$TMPKC" >/dev/null
+security list-keychains -d user -s "$TMPKC" "${ORIG_KEYCHAINS[@]}"
+
+IDENTITY_HASH="$(security find-identity -v -p codesigning "$TMPKC" | awk '/1\)/ {print $2; exit}')"
+if [[ -z "$IDENTITY_HASH" ]]; then
+  echo "ERROR: No valid signing identity found in temporary keychain." >&2
+  security find-identity -p codesigning "$TMPKC" >&2
+  exit 1
+fi
+
+/usr/bin/codesign --force --sign "$IDENTITY_HASH" --entitlements "$ENTITLEMENTS" --timestamp=none "$SIGNED_APP"
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$SIGNED_APP"
+
+# Verify Foundation.Bundle parses the signed app cleanly
+swift -e '
+import Foundation
+let url = URL(fileURLWithPath: CommandLine.arguments[1])
+guard let b = Bundle(url: url),
+      let id = b.bundleIdentifier, !id.isEmpty,
+      let name = b.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, !name.isEmpty,
+      let ver = b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !ver.isEmpty else {
+    fputs("ERROR: Foundation.Bundle failed to parse signed Ledger.app!\n", stderr)
+    exit(1)
+}
+print("Signed bundle verified: \(name) (\(id)) v\(ver)")
+' "$SIGNED_APP"
+
+rm -f "$SIGNED_IPA"
+(cd "$SIGNED_OUT" && /usr/bin/zip -qry "$SIGNED_IPA" Payload)
+/usr/bin/unzip -t "$SIGNED_IPA" >/dev/null
+
+echo
+echo "Signed IPA created: $SIGNED_IPA"
+echo "Signed Bundle ID: $BUNDLE_ID"

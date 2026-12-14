@@ -20,7 +20,9 @@ final class LedgerStore: ObservableObject {
     private var toastTask: Task<Void, Never>?
     private var lastUpdateCheck: Date?
 
+    private static let manifestURL = URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/manifest.json")!
     private static let appsFeedURL = URL(string: "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/apps.json")!
+    private static let defaultInstallPlistURL = "https://raw.githubusercontent.com/minosssh1/Ledger-ios/ota/install.plist"
     private static let defaultReleaseURL = "https://github.com/minosssh1/Ledger-ios/releases/latest"
 
     var appVersion: String {
@@ -270,6 +272,18 @@ final class LedgerStore: ObservableObject {
         Task {
             defer { self.isCheckingUpdates = false }
             do {
+                if let info = try await fetchFromManifest() {
+                    self.lastUpdateCheck = Date()
+                    if Self.compareSemVer(info.version, self.appVersion) == .orderedDescending {
+                        self.availableUpdate = info
+                    } else {
+                        self.availableUpdate = nil
+                        if manual { self.showToast("Установлена последняя версия v\(self.appVersion)") }
+                    }
+                    return
+                }
+
+                // Fallback to apps.json if manifest.json is temporarily unavailable
                 var components = URLComponents(url: Self.appsFeedURL, resolvingAgainstBaseURL: false)
                 components?.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
                 guard let url = components?.url else { return }
@@ -294,6 +308,7 @@ final class LedgerStore: ObservableObject {
                     self.availableUpdate = NativeReleaseInfo(
                         version: latest.version,
                         notes: latest.localizedDescription ?? "Доступна новая сборка Ledger iOS",
+                        itmsURL: Self.makeItmsURL(plistURL: Self.defaultInstallPlistURL, version: latest.version),
                         downloadURL: latest.downloadURL ?? Self.defaultReleaseURL,
                         releasePageURL: Self.defaultReleaseURL
                     )
@@ -309,6 +324,41 @@ final class LedgerStore: ObservableObject {
                 }
             }
         }
+    }
+
+    private func fetchFromManifest() async throws -> NativeReleaseInfo? {
+        var components = URLComponents(url: Self.manifestURL, resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
+        guard let url = components?.url else { return nil }
+
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 10)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            return nil
+        }
+
+        let manifest = try JSONDecoder().decode(OTAManifestResponse.self, from: data)
+        let plistBase = manifest.installPlistUrl ?? Self.defaultInstallPlistURL
+        let itms = Self.makeItmsURL(plistURL: plistBase, version: manifest.version) ?? manifest.itmsInstallUrl
+        return NativeReleaseInfo(
+            version: manifest.version,
+            notes: manifest.notes ?? "Доступна новая сборка Ledger iOS",
+            itmsURL: itms,
+            downloadURL: manifest.signedIpaUrl ?? manifest.unsignedIpaUrl ?? manifest.releaseUrl ?? Self.defaultReleaseURL,
+            releasePageURL: manifest.releaseUrl ?? Self.defaultReleaseURL
+        )
+    }
+
+    private static func makeItmsURL(plistURL: String, version: String) -> String? {
+        let separator = plistURL.contains("?") ? "&" : "?"
+        let cacheBusted = "\(plistURL)\(separator)v=\(version)"
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        guard let encoded = cacheBusted.addingPercentEncoding(withAllowedCharacters: allowed) else {
+            return nil
+        }
+        return "itms-services://?action=download-manifest&url=\(encoded)"
     }
 
     // MARK: - Helpers
@@ -347,6 +397,16 @@ final class LedgerStore: ObservableObject {
         }
         return .orderedSame
     }
+}
+
+private struct OTAManifestResponse: Decodable {
+    let version: String
+    let notes: String?
+    let installPlistUrl: String?
+    let itmsInstallUrl: String?
+    let signedIpaUrl: String?
+    let unsignedIpaUrl: String?
+    let releaseUrl: String?
 }
 
 private struct AppsFeedResponse: Decodable {
